@@ -1,4 +1,35 @@
-<p>home works!</p>
-<button (click)="login()">Login</button>
-<button (click)="logout()">Logout</button>
-<button (click)="showToken()">Show token</button>
+<div class="min-h-screen bg-zinc-950 text-zinc-100 p-6">
+  <div class="max-w-4xl mx-auto">
+    <h1 class="text-3xl font-semibold">TuneVault</h1>
+    <p class="mt-1 text-zinc-400">Spotify-ish clone</p>
+
+    <div class="mt-6 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6">
+      @if ((oidc.isAuthenticated$ | async)?.isAuthenticated) {
+        <div class="flex items-center justify-between">
+          <div class="text-sm text-zinc-300">Logged in</div>
+          <button
+            (click)="logout()"
+            class="rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 font-semibold hover:bg-zinc-800 transition"
+          >
+            Logout
+          </button>
+        </div>
+
+        <div class="mt-4 text-sm text-zinc-400">User data:</div>
+        <pre class="mt-2 rounded-xl bg-zinc-950/40 p-4 text-xs overflow-auto border border-zinc-800">
+            {{ oidc.userData$ | async | json }}
+        </pre>
+      } @else {
+        <div class="flex items-center justify-between">
+          <div class="text-sm text-zinc-300">Not logged in</div>
+          <button
+            (click)="goToLogin()"
+            class="rounded-xl bg-emerald-500 px-4 py-2 font-semibold text-zinc-950 hover:bg-emerald-400 transition"
+          >
+            Login
+          </button>
+        </div>
+      }
+    </div>
+  </div>
+</div>

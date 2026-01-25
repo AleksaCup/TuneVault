@@ -9,7 +9,7 @@ export class InfraStack extends cdk.Stack {
     super(scope, id, props);
 
     const userPool = new cognito.UserPool(this, "TuneVaultUserPool", {
-      userPoolName: "TuneVaultUsers",
+      userPoolName: "TuneVaultUserPool",
       selfSignUpEnabled: true,
       signInAliases: { email: true },
     });

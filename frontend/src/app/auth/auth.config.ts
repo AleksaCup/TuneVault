@@ -1,15 +1,16 @@
-import { PassedInitialConfig } from 'angular-auth-oidc-client';
+import { OpenIdConfiguration } from 'angular-auth-oidc-client';
 
-export const authConfig: PassedInitialConfig = {
-  config: {
-              authority: 'https://eu-central-1ei6qjjvvc.auth.eu-central-1.amazoncognito.com',
-              redirectUrl: window.location.origin,
-              postLogoutRedirectUri: window.location.origin,
-              clientId: '50pp8q69j6d08gt020jcr4cvof',
-              scope: 'openid profile email offline_access',
-              responseType: 'code',
-              silentRenew: true,
-              useRefreshToken: true,
-              renewTimeBeforeTokenExpiresInSeconds: 30,
-          }
-}
+export const authConfig: OpenIdConfiguration = {
+  authority: 'https://cognito-idp.eu-central-1.amazonaws.com/eu-central-1_RimZ7R9xM',
+  redirectUrl: window.location.origin,
+  postLogoutRedirectUri: window.location.origin,
+
+  clientId: '3tml3km6l68glkge4pglrarq6i',
+  scope: 'openid email phone',
+  responseType: 'code',
+
+  silentRenew: true,
+  useRefreshToken: true,
+
+  // secureRoutes: ['https://95hz13wt48.execute-api.eu-central-1.amazonaws.com'],
+};
