@@ -10,7 +10,7 @@ export class InfraStack extends cdk.Stack {
     // Lambda function
     const healthLambda = new lambda.Function(this, "HealthLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
-      handler: "health.handler",
+      handler: "health/health.handler",
       code: lambda.Code.fromAsset("lambda"),
     });
 
