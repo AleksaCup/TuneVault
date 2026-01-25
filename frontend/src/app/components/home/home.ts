@@ -1,24 +1,35 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
 
 @Component({
   selector: 'app-home',
-  imports: [],
+  standalone: true,
   templateUrl: './home.html',
   styleUrl: './home.css',
 })
-export class Home {
+export class Home implements OnInit {
   constructor(public oidc: OidcSecurityService) {}
 
-    login() {
-      this.oidc.authorize();
-    }
+  ngOnInit(): void {
+    this.oidc.checkAuth().subscribe({
+      next: (result) => {
+        console.log('Auth result:', result);
+      },
+      error: (err) => {
+        console.error('Auth error:', err);
+      },
+    });
+  }
 
-    logout() {
-      this.oidc.logoff();
-    }
+  login() {
+    this.oidc.authorize();
+  }
 
-    showToken() {
-      console.log('ACCESS TOKEN:', this.oidc.getAccessToken());
-    }
+  logout() {
+    this.oidc.logoff();
+  }
+
+  showToken() {
+    console.log('ACCESS TOKEN:', this.oidc.getAccessToken());
+  }
 }
