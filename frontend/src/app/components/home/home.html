@@ -1,0 +1,50 @@
+<div class="min-h-screen bg-zinc-950 text-zinc-100 p-6">
+  <div class="max-w-5xl mx-auto">
+    <header class="flex items-center justify-between">
+      <div>
+        <h1 class="text-3xl font-semibold">TuneVault</h1>
+        <p class="mt-1 text-zinc-400">Cloud-native music platform</p>
+      </div>
+
+      @if ((oidc.isAuthenticated$ | async)?.isAuthenticated) {
+        <div class="flex gap-3">
+          <a
+            routerLink="/upload-track"
+            class="rounded-xl bg-emerald-500 px-4 py-2 font-semibold text-zinc-950 hover:bg-emerald-400 transition"
+          >
+            Upload track
+          </a>
+          <button
+            (click)="logout()"
+            class="rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 font-semibold hover:bg-zinc-800 transition"
+          >
+            Logout
+          </button>
+        </div>
+      } @else {
+        <button
+          (click)="login()"
+          class="rounded-xl bg-emerald-500 px-4 py-2 font-semibold text-zinc-950 hover:bg-emerald-400 transition"
+        >
+          Login
+        </button>
+      }
+    </header>
+
+    <div class="mt-8 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6">
+      @if ((oidc.isAuthenticated$ | async)?.isAuthenticated) {
+        <div class="text-sm text-zinc-300">Ulogovan si uspešno preko Cognito-a.</div>
+
+        <div class="mt-4 text-sm text-zinc-400">User claims:</div>
+        <pre class="mt-2 rounded-xl bg-zinc-950/40 p-4 text-xs overflow-auto border border-zinc-800">
+{{ oidc.userData$ | async | json }}
+        </pre>
+      } @else {
+        <p class="text-zinc-300">
+          Dobrodošao! Klikni <span class="font-semibold">Login</span> gore desno da odeš na Cognito Hosted UI,
+          a nakon uspešnog logina bićeš vraćen nazad na ovu stranicu.
+        </p>
+      }
+    </div>
+  </div>
+</div>

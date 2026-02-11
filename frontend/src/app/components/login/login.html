@@ -1,0 +1,44 @@
+<div class="min-h-screen flex items-center justify-center bg-zinc-950 text-zinc-100 px-4">
+  <div class="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900/60 p-8 shadow-xl">
+    <h1 class="text-2xl font-semibold">TuneVault</h1>
+    <p class="mt-2 text-sm text-zinc-400">Sign in with Cognito Hosted UI.</p>
+
+    <div class="mt-6">
+      @if ((oidc.isAuthenticated$ | async)?.isAuthenticated) {
+        <div class="space-y-3">
+          <div class="rounded-xl border border-zinc-800 bg-zinc-950/40 p-3 text-sm">
+            You are logged in.
+          </div>
+
+          <a
+            routerLink="/"
+            class="block w-full rounded-xl bg-emerald-500 px-4 py-3 text-center font-semibold text-zinc-950 hover:bg-emerald-400 transition"
+          >
+            Go to homepage
+          </a>
+
+          <button
+            (click)="logout()"
+            class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 font-semibold hover:bg-zinc-800 transition"
+          >
+            Logout
+          </button>
+
+          <button
+            (click)="showToken()"
+            class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 font-semibold hover:bg-zinc-800 transition"
+          >
+            Log tokens to console
+          </button>
+        </div>
+      } @else {
+        <button
+          (click)="login()"
+          class="w-full rounded-xl bg-emerald-500 px-4 py-3 font-semibold text-zinc-950 hover:bg-emerald-400 transition"
+        >
+          Continue with Cognito
+        </button>
+      }
+    </div>
+  </div>
+</div>
