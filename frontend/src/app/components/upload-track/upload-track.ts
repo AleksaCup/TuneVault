@@ -1,11 +1,12 @@
-import { Component, NgModule } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { Component } from '@angular/core';
 import { ContentService } from '../../services/content.service';
 import { firstValueFrom } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 
 @Component({
   selector: 'app-upload-track',
-  imports: [FormsModule],
+  imports: [CommonModule, FormsModule],
   standalone: true,
   templateUrl: './upload-track.html',
   styleUrl: './upload-track.css',
@@ -56,7 +57,7 @@ export class UploadTrack {
         this.contentService.completeUpload({
           title: this.title,
           s3Key: presign.s3Key,
-          artistIds: ['demo-artist'], // kasnije iz Artists table
+          artistIds: ['demo-artist'], //nek neko promeni ovo kasnije
         })
       );
 

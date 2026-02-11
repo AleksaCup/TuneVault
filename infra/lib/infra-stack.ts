@@ -1,10 +1,12 @@
 import * as cdk from "aws-cdk-lib";
 import { Construct } from "constructs";
 import * as lambda from "aws-cdk-lib/aws-lambda";
+import * as nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import * as apigw from "aws-cdk-lib/aws-apigateway";
 import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
+import * as path from "path";
 
 export class InfraStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -95,24 +97,24 @@ export class InfraStack extends cdk.Stack {
     );
 
     // Health
-    const healthLambda = new lambda.Function(this, "HealthLambda", {
+    const healthLambda = new nodejs.NodejsFunction(this, "HealthLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
-      handler: "handler.handler",
-      code: lambda.Code.fromAsset("lambda/health"),
+      entry: path.join(__dirname, "../lambda/health/handler.ts"),
+      handler: "handler",
     });
 
     // Feed
-    const feedLambda = new lambda.Function(this, "FeedLambda", {
+    const feedLambda = new nodejs.NodejsFunction(this, "FeedLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
-      handler: "handler.handler",
-      code: lambda.Code.fromAsset("lambda/feed"),
+      entry: path.join(__dirname, "../lambda/feed/handler.ts"),
+      handler: "handler",
     });
 
     // Admin
-    const adminLambda = new lambda.Function(this, "AdminLambda", {
+    const adminLambda = new nodejs.NodejsFunction(this, "AdminLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
-      handler: "handler.handler",
-      code: lambda.Code.fromAsset("lambda/admin"),
+      entry: path.join(__dirname, "../lambda/admin/handler.ts"),
+      handler: "handler",
     });
 
     // public
@@ -178,19 +180,19 @@ export class InfraStack extends cdk.Stack {
     });
 
 
-    const presignLambda = new lambda.Function(this, "PresignUploadLambda", {
+    const presignLambda = new nodejs.NodejsFunction(this, "PresignUploadLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
-      handler: "handler.handler",
-      code: lambda.Code.fromAsset("lambda/content/presign"),
+      entry: path.join(__dirname, "../lambda/content/presign/handler.ts"),
+      handler: "handler",
       environment: {
         BUCKET_NAME: contentBucket.bucketName,
       },
     });
 
-    const completeLambda = new lambda.Function(this, "CompleteUploadLambda", {
+    const completeLambda = new nodejs.NodejsFunction(this, "CompleteUploadLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
-      handler: "handler.handler",
-      code: lambda.Code.fromAsset("lambda/content/complete"),
+      entry: path.join(__dirname, "../lambda/content/complete/handler.ts"),
+      handler: "handler",
       environment: {
         CONTENT_TABLE: contentTable.tableName,
         BUCKET_NAME: contentBucket.bucketName,

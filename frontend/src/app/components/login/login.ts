@@ -1,15 +1,16 @@
-import { Component, OnInit } from '@angular/core';
+import { AsyncPipe } from '@angular/common';
+import { Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
 
 @Component({
   selector: 'app-login',
-  imports: [],
+  standalone: true,
+  imports: [AsyncPipe, RouterLink],
   templateUrl: './login.html',
   styleUrl: './login.css',
 })
 export class Login {
-  isAuthenticated = false;
-
   constructor(public oidc: OidcSecurityService) {}
 
   login() {
