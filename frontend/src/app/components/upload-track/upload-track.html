@@ -1,0 +1,19 @@
+<div class="p-6 bg-zinc-900 text-white rounded-xl max-w-md">
+  <h2 class="text-xl font-semibold mb-4">Upload track</h2>
+
+  <input
+    type="text"
+    placeholder="Track title"
+    class="w-full mb-3 p-2 rounded text-black"
+    [(ngModel)]="title"
+  />
+
+  <input type="file" (change)="onFileSelected($event)" />
+
+  <button
+    (click)="upload()"
+    class="mt-4 bg-emerald-500 px-4 py-2 rounded"
+  >
+    Upload
+  </button>
+</div>

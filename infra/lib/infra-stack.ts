@@ -3,6 +3,8 @@ import { Construct } from "constructs";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as apigw from "aws-cdk-lib/aws-apigateway";
 import * as cognito from "aws-cdk-lib/aws-cognito";
+import * as s3 from "aws-cdk-lib/aws-s3";
+import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 
 export class InfraStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -14,17 +16,44 @@ export class InfraStack extends cdk.Stack {
       signInAliases: { email: true },
     });
 
-    // App client
+    //app client
     new cognito.UserPoolClient(this, "TuneVaultClient", {
       userPool,
+      generateSecret: false, // SPA
       authFlows: {
-        userPassword: true,
         userSrp: true,
+      },
+      oAuth: {
+        flows: {
+          authorizationCodeGrant: true,
+        },
+        scopes: [
+          cognito.OAuthScope.OPENID,
+          cognito.OAuthScope.EMAIL,
+          cognito.OAuthScope.PHONE,
+        ],
+        callbackUrls: [
+          "http://localhost:4200",
+          "http://localhost:4200/login",
+        ],
+        logoutUrls: [
+          "http://localhost:4200",
+        ],
       },
     });
 
     const api = new apigw.RestApi(this, "TuneVaultApi", {
       restApiName: "TuneVault API",
+      defaultCorsPreflightOptions: {
+        allowOrigins: ['http://localhost:4200'],
+        allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+        allowHeaders: [
+          'Content-Type',
+          'Authorization',
+          'X-Amz-Date',
+          'X-Amz-Security-Token',
+        ],
+      },
     });
 
     const cognitoAuthorizer = new apigw.CognitoUserPoolsAuthorizer(
@@ -56,30 +85,115 @@ export class InfraStack extends cdk.Stack {
       code: lambda.Code.fromAsset("lambda/admin"),
     });
 
-    //public
+    // public
     const health = api.root.addResource("health");
     health.addMethod("GET", new apigw.LambdaIntegration(healthLambda));
 
-    //private
+    // private
     const feed = api.root.addResource("feed");
-    feed.addMethod(
-      "GET",
-      new apigw.LambdaIntegration(feedLambda),
-      {
-        authorizer: cognitoAuthorizer,
-        authorizationType: apigw.AuthorizationType.COGNITO,
-      }
-    );
+    feed.addMethod("GET", new apigw.LambdaIntegration(feedLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
 
-    //admin only
+    // admin only (za sad samo Cognito auth, role kasnije)
     const admin = api.root.addResource("admin");
-    admin.addMethod(
-      "GET",
-      new apigw.LambdaIntegration(adminLambda),
-      {
-        authorizer: cognitoAuthorizer,
-        authorizationType: apigw.AuthorizationType.COGNITO,
-      }
-    );
+    admin.addMethod("GET", new apigw.LambdaIntegration(adminLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+
+    //s3
+    const contentBucket = new s3.Bucket(this, "TuneVaultContentBucket", {
+      bucketName: `tunevault-content-${this.account}-${this.region}`,
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
+      cors: [
+        {
+          allowedOrigins: ['http://localhost:4200'],
+          allowedMethods: [s3.HttpMethods.PUT],
+          allowedHeaders: ['*'],
+        },
+      ],
+    });
+
+    
+
+    // DynamoDB tabele (posebno po entitetu)
+    const artistsTable = new dynamodb.Table(this, "ArtistsTable", {
+      partitionKey: { name: "artistId", type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const albumsTable = new dynamodb.Table(this, "AlbumsTable", {
+      partitionKey: { name: "albumId", type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const tracksTable = new dynamodb.Table(this, "TracksTable", {
+      partitionKey: { name: "trackId", type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    // Content table (metapodaci trackova + S3 link)
+    const contentTable = new dynamodb.Table(this, "ContentTable", {
+      partitionKey: { name: "contentId", type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+
+    const presignLambda = new lambda.Function(this, "PresignUploadLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      handler: "presign/presign.handler",
+      code: lambda.Code.fromAsset("lambda/content"),
+      environment: {
+        BUCKET_NAME: contentBucket.bucketName,
+      },
+    });
+
+    const completeLambda = new lambda.Function(this, "CompleteUploadLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      handler: "complete/complete.handler",
+      code: lambda.Code.fromAsset("lambda/content"),
+      environment: {
+        CONTENT_TABLE: contentTable.tableName,
+        BUCKET_NAME: contentBucket.bucketName,
+      },
+    });
+
+    // IAM permissions
+    contentBucket.grantPut(presignLambda);
+    contentTable.grantWriteData(completeLambda);
+
+    // /content
+    const content = api.root.addResource("content");
+
+
+    // POST /content/presign  (protected)
+    const presign = content.addResource("presign");
+
+    presign.addMethod("POST", new apigw.LambdaIntegration(presignLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+    // POST /content/complete (protected)
+    const complete = content.addResource("complete");
+
+    complete.addMethod("POST", new apigw.LambdaIntegration(completeLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+    // GET /content -> list (contentTable.grantReadData)
+    // GET /content/{id} -> detail
+    // GET /content/{id}/stream -> presigned GET
+    // DELETE /content/{id} -> delete S3 + DDB
   }
 }
