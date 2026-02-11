@@ -5,6 +5,12 @@ import { randomUUID } from "crypto";
 
 const s3 = new S3Client({});
 
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "http://localhost:4200",
+  "Access-Control-Allow-Headers": "Content-Type,Authorization,X-Amz-Date,X-Amz-Security-Token",
+  "Access-Control-Allow-Methods": "OPTIONS,POST",
+};
+
 export const handler: APIGatewayProxyHandlerV2 = async () => {
   try {
     const bucket = process.env.BUCKET_NAME!;
@@ -22,6 +28,7 @@ export const handler: APIGatewayProxyHandlerV2 = async () => {
 
     return {
       statusCode: 200,
+      headers: corsHeaders,
       body: JSON.stringify({
         uploadUrl,
         s3Key: key,
@@ -31,6 +38,7 @@ export const handler: APIGatewayProxyHandlerV2 = async () => {
     console.error(err);
     return {
       statusCode: 500,
+      headers: corsHeaders,
       body: JSON.stringify({ message: "Presign failed" }),
     };
   }

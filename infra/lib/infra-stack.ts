@@ -42,10 +42,12 @@ export class InfraStack extends cdk.Stack {
       },
     });
 
+    const allowedOrigins = ["http://localhost:4200"];
+
     const api = new apigw.RestApi(this, "TuneVaultApi", {
       restApiName: "TuneVault API",
       defaultCorsPreflightOptions: {
-        allowOrigins: ['http://localhost:4200'],
+        allowOrigins: allowedOrigins,
         allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
         allowHeaders: [
           'Content-Type',
@@ -54,6 +56,34 @@ export class InfraStack extends cdk.Stack {
           'X-Amz-Security-Token',
         ],
       },
+    });
+
+
+    // Ensure CORS headers are present even on auth/validation errors
+    const gatewayCorsHeaders = {
+      "Access-Control-Allow-Origin": "'http://localhost:4200'",
+      "Access-Control-Allow-Headers": "'Content-Type,Authorization,X-Amz-Date,X-Amz-Security-Token'",
+      "Access-Control-Allow-Methods": "'GET,POST,PUT,DELETE,OPTIONS'",
+    };
+
+    api.addGatewayResponse("Default4xxCors", {
+      type: apigw.ResponseType.DEFAULT_4XX,
+      responseHeaders: gatewayCorsHeaders,
+    });
+
+    api.addGatewayResponse("Default5xxCors", {
+      type: apigw.ResponseType.DEFAULT_5XX,
+      responseHeaders: gatewayCorsHeaders,
+    });
+
+    api.addGatewayResponse("UnauthorizedCors", {
+      type: apigw.ResponseType.UNAUTHORIZED,
+      responseHeaders: gatewayCorsHeaders,
+    });
+
+    api.addGatewayResponse("AccessDeniedCors", {
+      type: apigw.ResponseType.ACCESS_DENIED,
+      responseHeaders: gatewayCorsHeaders,
     });
 
     const cognitoAuthorizer = new apigw.CognitoUserPoolsAuthorizer(
@@ -67,8 +97,8 @@ export class InfraStack extends cdk.Stack {
     // Health
     const healthLambda = new lambda.Function(this, "HealthLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
-      handler: "health/health.handler",
-      code: lambda.Code.fromAsset("lambda"),
+      handler: "handler.handler",
+      code: lambda.Code.fromAsset("lambda/health"),
     });
 
     // Feed
@@ -112,7 +142,7 @@ export class InfraStack extends cdk.Stack {
       autoDeleteObjects: true,
       cors: [
         {
-          allowedOrigins: ['http://localhost:4200'],
+          allowedOrigins: allowedOrigins,
           allowedMethods: [s3.HttpMethods.PUT],
           allowedHeaders: ['*'],
         },
@@ -150,8 +180,8 @@ export class InfraStack extends cdk.Stack {
 
     const presignLambda = new lambda.Function(this, "PresignUploadLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
-      handler: "presign/presign.handler",
-      code: lambda.Code.fromAsset("lambda/content"),
+      handler: "handler.handler",
+      code: lambda.Code.fromAsset("lambda/content/presign"),
       environment: {
         BUCKET_NAME: contentBucket.bucketName,
       },
@@ -159,8 +189,8 @@ export class InfraStack extends cdk.Stack {
 
     const completeLambda = new lambda.Function(this, "CompleteUploadLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
-      handler: "complete/complete.handler",
-      code: lambda.Code.fromAsset("lambda/content"),
+      handler: "handler.handler",
+      code: lambda.Code.fromAsset("lambda/content/complete"),
       environment: {
         CONTENT_TABLE: contentTable.tableName,
         BUCKET_NAME: contentBucket.bucketName,
