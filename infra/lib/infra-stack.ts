@@ -235,6 +235,7 @@ export class InfraStack extends cdk.Stack {
     // DELETE /content/{id} -> delete S3 + DDB
 
 
+
     //==========Artists=================
 
     const createArtistLambda = new nodejs.NodejsFunction(this, "CreateArtistLambda", {
