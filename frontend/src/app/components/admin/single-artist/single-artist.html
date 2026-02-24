@@ -1,0 +1,27 @@
+<div class="gemini-container">
+  <div class="flex justify-end mb-4">
+    <button class="btn-emerald">Edit Artist Info</button>
+  </div>
+
+  <div class="card-bg p-8 rounded-3xl mb-8 flex gap-8">
+    <div class="w-32 h-32 bg-gray-800 rounded-full flex-shrink-0 flex items-center justify-center text-4xl">👤</div>
+    <div>
+      <h1 class="text-4xl font-bold mb-4">{{artist.name}}</h1>
+      <p class="text-gray-300 leading-relaxed">{{artist.biography}}</p>
+      <div class="mt-4 flex gap-2">
+        <span *ngFor="let g of artist.genres" class="px-3 py-1 bg-emerald-500/20 text-emerald-500 rounded-full text-xs">
+          {{g}}
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+    <div class="card-bg p-6 rounded-3xl">
+      <h3 class="text-emerald-500 font-bold mb-4">Popular Albums</h3>
+    </div>
+    <div class="card-bg p-6 rounded-3xl">
+      <h3 class="text-emerald-500 font-bold mb-4">Top Tracks</h3>
+    </div>
+  </div>
+</div>
