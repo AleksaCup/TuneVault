@@ -7,6 +7,12 @@ import { v4 as uuidv4 } from 'uuid';
 const client = new DynamoDBClient({});
 const ddbDocClient = DynamoDBDocumentClient.from(client);
 
+const headers = {
+    "Access-Control-Allow-Origin": "http://localhost:4200",
+    "Access-Control-Allow-Methods": "POST,OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type,Authorization"
+};
+
 export const handler: Handler<Artist> = async (event:any) => {
     try {
 
@@ -64,16 +70,17 @@ export const handler: Handler<Artist> = async (event:any) => {
 
         return {
             statusCode: 201,
+            headers: headers, // OVO JE KLJUČNO
             body: JSON.stringify({
                 message: "Artist created successfully",
                 artistId: newArtist.artistId
             })
         };
     } catch (error) {
-        console.error(error);
         return {
             statusCode: 500,
-            body: JSON.stringify({ message: "Error creating artist" })
+            headers: headers, // I U ERRORU MORA DA BUDE
+            body: JSON.stringify({ message: "Error" })
         };
     }
 }

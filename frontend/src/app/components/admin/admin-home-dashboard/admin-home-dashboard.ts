@@ -1,11 +1,14 @@
-import { Component, OnInit } from '@angular/core';
+import {ChangeDetectorRef, Component, OnInit} from '@angular/core';
 import { AlbumCard, ArtistCard, TrackCard } from '../../../models';
 import { RouterLink } from '@angular/router';
+import {ArtistService} from '../../../services/artists.service';
+import {FormsModule} from '@angular/forms';
+import {finalize} from 'rxjs';
 
 @Component({
   selector: 'app-admin-home-dashboard',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, FormsModule],
   templateUrl: './admin-home-dashboard.html',
   styleUrl: './admin-home-dashboard.css',
 })
@@ -21,6 +24,23 @@ export class AdminHomeDashboard implements OnInit {
   albumPage = 1;
   artistPage = 1;
   pageSize = 10;
+
+  //Dialog
+  isDialogOpen = false;
+  currentStep = 1;
+  selectedType: 'artist' | 'track' | 'album' | null = null;
+
+  //forms
+  artistForm = {
+    name: '',
+    biography: '',
+    genresRaw: ''
+  };
+
+  loading = false;
+
+  constructor(private artistService: ArtistService,private cdr: ChangeDetectorRef) {}
+
   ngOnInit() {
     this.tracks = Array(12).fill(null).map((_, i) => ({
       trackId: `t${i}`,
@@ -72,6 +92,66 @@ export class AdminHomeDashboard implements OnInit {
   }
 
   openAddContentDialog() {
-    console.log('Add content triggered');
+    this.isDialogOpen = true;
+    this.currentStep = 1;
+    this.selectedType = null;
+  }
+
+  closeDialog() {
+    this.isDialogOpen = false;
+  }
+
+  selectType(type: 'artist' | 'track' | 'album') {
+    this.selectedType = type;
+    if (type === 'artist') {
+      this.currentStep = 2;
+    } else if(type === 'track') {
+      //todo
+    }else{
+      //todo
+    }
+  }
+
+  onSubmitArtist() {
+    this.loading = true;
+
+    const genres = this.artistForm.genresRaw
+      .split(',')
+      .map(g => g.trim())
+      .filter(g => g !== '');
+
+    const payload = {
+      name: this.artistForm.name,
+      biography: this.artistForm.biography,
+      genres: genres
+    };
+
+    this.artistService.createArtist(payload)
+      .pipe(
+        finalize(() => {
+          this.loading = false;
+        })
+      )
+      .subscribe({
+        next: (res) => {
+          this.closeAndResetForm();
+          this.cdr.detectChanges();
+        },
+        error: (err) => {
+          console.error('Actual API error:', err);
+          alert('Failed to create artist. Check console or DynamoDB.');
+        }
+      });
+  }
+
+  private closeAndResetForm() {
+    this.isDialogOpen = false;
+    this.currentStep = 1;
+    this.selectedType = null;
+    this.artistForm = {
+      name: '',
+      biography: '',
+      genresRaw: ''
+    };
   }
 }
