@@ -1,27 +1,69 @@
-<div class="gemini-container">
-  <div class="flex justify-end mb-4">
-    <button class="btn-emerald">Edit Artist Info</button>
-  </div>
+<div class="min-h-screen bg-black text-zinc-100 flex justify-center">
+  <div class="w-full max-w-5xl px-12 py-16">
 
-  <div class="card-bg p-8 rounded-3xl mb-8 flex gap-8">
-    <div class="w-32 h-32 bg-gray-800 rounded-full flex-shrink-0 flex items-center justify-center text-4xl">👤</div>
-    <div>
-      <h1 class="text-4xl font-bold mb-4">{{artist.name}}</h1>
-      <p class="text-gray-300 leading-relaxed">{{artist.biography}}</p>
-      <div class="mt-4 flex gap-2">
-        <span *ngFor="let g of artist.genres" class="px-3 py-1 bg-emerald-500/20 text-emerald-500 rounded-full text-xs">
-          {{g}}
-        </span>
+    <div class="flex justify-between items-center mb-16">
+      <button routerLink="/admin-home-dashboard" class="text-zinc-500 hover:text-white transition text-sm">← Back</button>
+      <div class="flex gap-3">
+        <button (click)="onEdit()" class="btn-emerald px-8 py-2 rounded-xl font-bold text-sm shadow-lg shadow-emerald-500/20">Edit Artist</button>
+        <button (click)="onDelete()" class="px-6 py-2 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition text-sm font-medium">Delete</button>
       </div>
     </div>
-  </div>
 
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-    <div class="card-bg p-6 rounded-3xl">
-      <h3 class="text-emerald-500 font-bold mb-4">Popular Albums</h3>
+    <div class="flex flex-col items-center mb-24 text-center">
+      <div class="w-40 h-40 bg-zinc-900 rounded-full flex items-center justify-center text-6xl shadow-2xl mb-8 border border-zinc-800">👤</div>
+      <h1 class="text-6xl font-black tracking-tighter mb-4">{{artist.name}}</h1>
+      <p class="max-w-2xl text-zinc-400 font-light leading-relaxed">{{artist.biography}}</p>
     </div>
-    <div class="card-bg p-6 rounded-3xl">
-      <h3 class="text-emerald-500 font-bold mb-4">Top Tracks</h3>
-    </div>
+
+    <section class="mb-20">
+      <div class="flex justify-between items-end mb-8">
+        <h2 class="text-xs text-emerald-500 uppercase tracking-[0.4em] font-black">Albums</h2>
+        <div class="flex items-center gap-4 text-[10px] text-zinc-500 font-mono" *ngIf="allAlbums.length > 0">
+          <button (click)="prevPage('album')" [disabled]="albumPage === 1" class="hover:text-emerald-400 disabled:opacity-20 transition">PREV</button>
+          <span class="bg-zinc-900 px-3 py-1.5 rounded text-zinc-300">{{albumPage}}</span>
+          <button (click)="nextPage('album')" [disabled]="albumPage * pageSize >= allAlbums.length" class="hover:text-emerald-400 disabled:opacity-20 transition">NEXT</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+        @for (album of pagedAlbums; track album.albumId) {
+          <div class="card-bg p-4 rounded-[2rem] transition-all hover:bg-zinc-800/40 group border border-transparent hover:border-zinc-700/30">
+            <img [src]="album.imageUrl" class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl">
+            <h3 class="text-sm font-bold truncate mb-1">{{album.title}}</h3>
+            <button [routerLink]="['/single-album', album.albumId]" class="btn-emerald w-fit px-5 py-2 text-[10px] font-bold rounded-xl uppercase tracking-widest mt-4">View</button>
+          </div>
+        } @empty {
+          <div class="col-span-full py-16 border-2 border-dashed border-zinc-900 rounded-[2rem] text-center">
+            <p class="text-zinc-600 italic">This artist has no albums cataloged yet.</p>
+          </div>
+        }
+      </div>
+    </section>
+
+    <section>
+      <div class="flex justify-between items-end mb-8">
+        <h2 class="text-xs text-emerald-500 uppercase tracking-[0.4em] font-black">Tracks</h2>
+        <div class="flex items-center gap-4 text-[10px] text-zinc-500 font-mono" *ngIf="allTracks.length > 0">
+          <button (click)="prevPage('track')" [disabled]="trackPage === 1" class="hover:text-emerald-400 disabled:opacity-20 transition">PREV</button>
+          <span class="bg-zinc-900 px-3 py-1.5 rounded text-zinc-300">{{trackPage}}</span>
+          <button (click)="nextPage('track')" [disabled]="trackPage * pageSize >= allTracks.length" class="hover:text-emerald-400 disabled:opacity-20 transition">NEXT</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+        @for (track of pagedTracks; track track.trackId) {
+          <div class="card-bg p-4 rounded-[2rem] transition-all hover:bg-zinc-800/40 group border border-transparent hover:border-zinc-700/30">
+            <img [src]="track.imageUrl" class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl">
+            <h3 class="text-sm font-bold truncate mb-1">{{track.title}}</h3>
+            <button [routerLink]="['/single-track', track.trackId]" class="btn-emerald w-fit px-5 py-2 text-[10px] font-bold rounded-xl uppercase tracking-widest mt-4">Details</button>
+          </div>
+        } @empty {
+          <div class="col-span-full py-16 border-2 border-dashed border-zinc-900 rounded-[2rem] text-center">
+            <p class="text-zinc-600 italic">This artist has no individual tracks cataloged yet.</p>
+          </div>
+        }
+      </div>
+    </section>
+
   </div>
 </div>

@@ -13,8 +13,8 @@ export const routes: Routes = [
   { path: 'login', component: Login },
   { path: 'upload-track', component: UploadTrack, canActivate: [authGuard] },
   { path: 'admin-home-dashboard', component:AdminHomeDashboard, canActivate: [authGuard] },
-  { path: 'single-track', component:SingleTrack, canActivate: [authGuard] },
-  { path: 'single-artist', component:SingleArtist, canActivate: [authGuard] },
-  { path: 'single-album', component:SingleAlbum, canActivate: [authGuard] },
+  { path: 'single-track/:id', component: SingleTrack, canActivate: [authGuard] },
+  { path: 'single-artist/:id', component: SingleArtist, canActivate: [authGuard] },
+  { path: 'single-album/:id', component: SingleAlbum, canActivate: [authGuard] },
   { path: '**', redirectTo: '' },
 ];
