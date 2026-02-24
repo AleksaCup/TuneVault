@@ -172,6 +172,12 @@ export class InfraStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
+    const genresTable = new dynamodb.Table(this, "GenresTable", {
+      partitionKey: { name: "genreId", type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
     // Content table (metapodaci trackova + S3 link)
     const contentTable = new dynamodb.Table(this, "ContentTable", {
       partitionKey: { name: "contentId", type: dynamodb.AttributeType.STRING },
@@ -227,5 +233,25 @@ export class InfraStack extends cdk.Stack {
     // GET /content/{id} -> detail
     // GET /content/{id}/stream -> presigned GET
     // DELETE /content/{id} -> delete S3 + DDB
+
+
+    //==========Artists=================
+
+    const createArtistLambda = new nodejs.NodejsFunction(this, "CreateArtistLambda", {
+      entry: path.join(__dirname, "../lambda/artists/create/handler.ts"),
+      environment: {
+        ARTISTS_TABLE: artistsTable.tableName,
+        GENRES_TABLE: genresTable.tableName,
+      },
+    });
+
+    artistsTable.grantWriteData(createArtistLambda);
+    genresTable.grantWriteData(createArtistLambda);
+
+    const artistsResource = admin.addResource("artists");
+    artistsResource.addMethod("POST", new apigw.LambdaIntegration(createArtistLambda), {
+      authorizer: cognitoAuthorizer,
+    });
+
   }
 }
