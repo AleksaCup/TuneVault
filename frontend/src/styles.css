@@ -1,3 +1,31 @@
 /* You can add global styles to this file, and also import other style files */
 
 @import "tailwindcss";
+
+/* src/styles.css */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  background-color: black;
+  color: white;
+  font-family: 'Inter', sans-serif;
+  margin: 0;
+}
+
+.gemini-container {
+  @apply max-w-5xl mx-auto px-4 py-8;
+}
+
+.card-bg {
+  background-color: rgb(43, 43, 39);
+}
+
+.btn-emerald {
+  @apply bg-[#10b981] hover:bg-[#059669] text-white px-6 py-2 rounded-full transition-all duration-200 font-medium;
+}
+
+.btn-danger {
+  @apply bg-[#c7003a] hover:bg-[#a0002e] text-white px-6 py-2 rounded-full transition-all duration-200 font-medium;
+}

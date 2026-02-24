@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component } from '@angular/core';
-import { ContentService } from '../../services/content.service';
+import { ContentService } from '../../../services/content.service';
 import { firstValueFrom } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 

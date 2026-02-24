@@ -1,0 +1,173 @@
+<div class="min-h-screen bg-black text-zinc-100 flex justify-center">
+  <div class="w-full max-w-5xl px-12 py-16">
+
+    <header class="flex items-center justify-between mb-20">
+      <div>
+        <h1 class="text-4xl font-bold tracking-tight">Admin Dashboard</h1>
+        <p class="mt-2 text-zinc-400 font-light italic">Managing the vault</p>
+      </div>
+      <button (click)="openAddContentDialog()" class="btn-emerald flex items-center gap-2 shadow-lg shadow-emerald-500/20">
+        <span class="text-xl">+</span> Add Content
+      </button>
+    </header>
+
+    <section class="mb-24">
+      <div class="flex justify-between items-end mb-8">
+        <h2 class="text-xs text-emerald-500 uppercase tracking-[0.4em] font-black">Tracks</h2>
+        <div class="flex items-center gap-4 text-[10px] text-zinc-500 font-mono">
+          <button (click)="prevPage('tracks')" [disabled]="trackPage === 1" class="hover:text-emerald-400 disabled:opacity-20 transition">PREV</button>
+          <span class="bg-zinc-900 px-3 py-1.5 rounded text-zinc-300">{{trackPage}}</span>
+          <button (click)="nextPage('tracks')" [disabled]="trackPage * 12 >= tracks.length" class="hover:text-emerald-400 disabled:opacity-20 transition">NEXT</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+        @for (track of pagedTracks; track track.trackId) {
+          <div class="card-bg p-4 rounded-[2rem] flex flex-col transition-all duration-300 hover:bg-zinc-800/40 group border border-transparent hover:border-zinc-700/30">
+            <img [src]="track.imageUrl || 'assets/default-song.png'"
+                 class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl group-hover:scale-[1.02] transition-transform duration-500">
+            <div class="flex-grow px-1">
+              <h3 class="text-sm font-bold leading-tight truncate mb-1" [title]="track.title">{{track.title}}</h3>
+              <p class="text-[11px] text-zinc-500 mb-6 truncate">{{getArtistNames(track.artistIds)}}</p>
+            </div>
+            <button [routerLink]="['/single-track', track.trackId]" class="btn-emerald w-fit px-5 py-2 text-[10px] font-bold rounded-xl uppercase tracking-widest">
+              Details
+            </button>
+          </div>
+        } @empty {
+          <p class="text-zinc-600 italic font-light col-span-full">No tracks found.</p>
+        }
+      </div>
+    </section>
+
+    <section class="mb-24">
+      <div class="flex justify-between items-end mb-8">
+        <h2 class="text-xs text-emerald-500 uppercase tracking-[0.4em] font-black">Albums</h2>
+        <div class="flex gap-4 text-[10px] text-zinc-500 font-mono">
+          <button (click)="prevPage('albums')" [disabled]="albumPage === 1" class="hover:text-emerald-400 disabled:opacity-20 transition">PREV</button>
+          <span class="bg-zinc-900 px-3 py-1.5 rounded text-zinc-300">{{albumPage}}</span>
+          <button (click)="nextPage('albums')" [disabled]="albumPage * 12 >= albums.length" class="hover:text-emerald-400 disabled:opacity-20 transition">NEXT</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+        @for (album of pagedAlbums; track album.albumId) {
+          <div class="card-bg p-4 rounded-[2rem] transition-all duration-300 hover:bg-zinc-800/40 group border border-transparent hover:border-zinc-700/30">
+            <img [src]="album.imageUrl || 'assets/default-album.png'"
+                 class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl">
+            <div class="px-1">
+              <h3 class="text-sm font-bold truncate mb-1">{{album.title}}</h3>
+              <p class="text-[11px] text-zinc-500 mb-6 uppercase tracking-tighter">Studio Album</p>
+              <button [routerLink]="['/single-album', album.albumId]" class="btn-emerald w-fit px-5 py-2 text-[10px] font-bold rounded-xl uppercase tracking-widest">
+                View
+              </button>
+            </div>
+          </div>
+        } @empty {
+          <p class="text-zinc-600 italic font-light col-span-full">No albums found.</p>
+        }
+      </div>
+    </section>
+
+    <section class="pb-20">
+      <div class="flex justify-between items-end mb-8">
+        <h2 class="text-xs text-emerald-500 uppercase tracking-[0.4em] font-black">Artists</h2>
+        <div class="flex gap-4 text-[10px] text-zinc-500 font-mono">
+          <button (click)="prevPage('artists')" [disabled]="artistPage === 1" class="hover:text-emerald-400 disabled:opacity-20 transition">PREV</button>
+          <span class="bg-zinc-900 px-3 py-1.5 rounded text-zinc-300">{{artistPage}}</span>
+          <button (click)="nextPage('artists')" [disabled]="artistPage * 12 >= artists.length" class="hover:text-emerald-400 disabled:opacity-20 transition">NEXT</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+        @for (artist of pagedArtists; track artist.artistId) {
+          <div class="card-bg p-6 rounded-[2rem] text-center border border-zinc-900 transition-all duration-300 hover:border-zinc-700 hover:bg-zinc-800/20 group">
+            <div class="w-24 h-24 bg-zinc-900 rounded-full mx-auto mb-6 flex items-center justify-center text-4xl shadow-inner group-hover:scale-105 transition-transform duration-500">
+              👤
+            </div>
+            <h3 class="font-bold text-sm mb-6 truncate px-1">{{artist.name}}</h3>
+            <button [routerLink]="['/single-artist', artist.artistId]" class="text-emerald-500 hover:text-emerald-400 font-bold text-[10px] uppercase tracking-widest transition-colors">
+              View Profile →
+            </button>
+          </div>
+        } @empty {
+          <p class="text-zinc-600 italic font-light col-span-full">No artists found.</p>
+        }
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<!--dijalog-->
+
+@if (isDialogOpen) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" (click)="closeDialog()"></div>
+
+    <div class="relative bg-white w-full max-w-2xl rounded-[3rem] shadow-2xl overflow-hidden transition-all duration-500">
+
+      <button (click)="closeDialog()" class="absolute top-6 right-8 text-zinc-400 hover:text-black text-2xl">×</button>
+
+      <div class="p-12">
+        @if (currentStep === 1) {
+          <div class="text-center mb-10">
+            <h2 class="text-3xl font-black text-black tracking-tight">Choose type of content</h2>
+            <p class="text-zinc-500 mt-2">What would you like to add to the vault today?</p>
+          </div>
+
+          <div class="grid grid-cols-3 gap-6">
+            <button (click)="selectType('artist')" class="group p-8 rounded-[2.5rem] border-2 border-zinc-100 hover:border-emerald-500 hover:bg-emerald-50/30 transition-all flex flex-col items-center">
+              <span class="text-5xl mb-4 group-hover:scale-110 transition-transform">👤</span>
+              <span class="font-bold text-black uppercase tracking-widest text-xs">Artist</span>
+            </button>
+
+            <button (click)="selectType('track')" class="group p-8 rounded-[2.5rem] border-2 border-zinc-100 hover:border-emerald-500 hover:bg-emerald-50/30 transition-all flex flex-col items-center">
+              <span class="text-5xl mb-4 group-hover:scale-110 transition-transform">🎵</span>
+              <span class="font-bold text-black uppercase tracking-widest text-xs">Track</span>
+            </button>
+
+            <button (click)="selectType('album')" class="group p-8 rounded-[2.5rem] border-2 border-zinc-100 hover:border-emerald-500 hover:bg-emerald-50/30 transition-all flex flex-col items-center">
+              <span class="text-5xl mb-4 group-hover:scale-110 transition-transform">💿</span>
+              <span class="font-bold text-black uppercase tracking-widest text-xs">Album</span>
+            </button>
+          </div>
+        }
+
+        @if (currentStep === 2 && selectedType === 'artist') {
+          <div class="mb-8 flex items-center gap-4">
+            <button (click)="currentStep = 1" class="text-zinc-400 hover:text-black">← Back</button>
+            <h2 class="text-2xl font-bold text-black">New Artist</h2>
+          </div>
+
+          <form (ngSubmit)="onSubmitArtist()" #f="ngForm">
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Artist Name</label>
+              <input type="text" name="name" [(ngModel)]="artistForm.name" required
+                     class="w-full px-6 py-4 rounded-2xl bg-zinc-50 border-none focus:ring-2 focus:ring-emerald-500 text-black">
+            </div>
+
+            <div class="mt-4">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Genres (comma separated)</label>
+              <input type="text" name="genres" [(ngModel)]="artistForm.genresRaw"
+                     class="w-full px-6 py-4 rounded-2xl bg-zinc-50 border-none focus:ring-2 focus:ring-emerald-500 text-black placeholder:text-zinc-300">
+            </div>
+
+            <div class="mt-4">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Biography</label>
+              <textarea name="bio" [(ngModel)]="artistForm.biography" rows="4"
+                        class="w-full px-6 py-4 rounded-2xl bg-zinc-50 border-none focus:ring-2 focus:ring-emerald-500 text-black"></textarea>
+            </div>
+
+            <div class="pt-6">
+              <button type="submit" [disabled]="loading || !f.valid"
+                      class="btn-emerald w-full py-5 rounded-2xl font-bold uppercase tracking-widest shadow-xl shadow-emerald-500/30 disabled:opacity-50">
+                {{ loading ? 'Saving...' : 'Create Artist' }}
+              </button>
+            </div>
+          </form>
+        }
+      </div>
+    </div>
+  </div>
+}
