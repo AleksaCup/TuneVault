@@ -1,1 +1,4 @@
+@if ((oidc.isAuthenticated$ | async)?.isAuthenticated && router.url !== '/login') {
+  <app-nav-bar />
+}
 <router-outlet />

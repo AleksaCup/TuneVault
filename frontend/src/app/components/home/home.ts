@@ -2,6 +2,7 @@ import { AsyncPipe, JsonPipe } from '@angular/common';
 import {Component, OnInit} from '@angular/core';
 import {Router, RouterLink} from '@angular/router';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
+import { AuthService } from '../../auth/auth.service';
 
 @Component({
   selector: 'app-home',
@@ -12,7 +13,7 @@ import { OidcSecurityService } from 'angular-auth-oidc-client';
 })
 export class Home implements OnInit {
 
-  constructor(public oidc: OidcSecurityService, private router: Router) { }
+    constructor(public oidc: OidcSecurityService, private router: Router, private authService: AuthService) { }
 
   ngOnInit(): void {
     //dodati proveru za ulogu
@@ -24,6 +25,6 @@ export class Home implements OnInit {
   }
 
   logout() {
-    this.oidc.logoffAndRevokeTokens();
+    this.authService.logoutToHomepage();
   }
 }
