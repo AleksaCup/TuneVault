@@ -1,8 +1,14 @@
 import { CommonModule } from '@angular/common';
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { ContentService } from '../../../services/content.service';
+import { ArtistService } from '../../../services/artists.service';
 import { firstValueFrom } from 'rxjs';
 import { FormsModule } from '@angular/forms';
+
+type ArtistOption = {
+  artistId: string;
+  name: string;
+};
 
 @Component({
   selector: 'app-upload-track',
@@ -11,12 +17,66 @@ import { FormsModule } from '@angular/forms';
   templateUrl: './upload-track.html',
   styleUrl: './upload-track.css',
 })
-export class UploadTrack {
+export class UploadTrack implements OnInit {
   selectedFile?: File;
-  title = '';
-  uploading = false;
 
-  constructor(private contentService: ContentService) {}
+  title = '';
+  genreIdsRaw = '';
+  albumId = '';
+  imageUrl = '';
+
+  artists: ArtistOption[] = [];
+  selectedArtistIds: string[] = [];
+
+  uploading = false;
+  loadingArtists = false;
+
+  constructor(
+    private contentService: ContentService,
+    private artistService: ArtistService
+  ) {}
+
+  ngOnInit(): void {
+    this.loadArtists();
+  }
+
+  private loadArtists() {
+    this.loadingArtists = true;
+    this.artistService.getArtists().subscribe({
+      next: (res: any) => {
+        const raw = Array.isArray(res?.items)
+          ? res.items
+          : Array.isArray(res)
+          ? res
+          : [];
+
+        this.artists = raw.map((a: any) => ({
+          artistId: String(a.artistId ?? ''),
+          name: String(a.name ?? 'Unknown artist'),
+        })).filter((a: ArtistOption) => !!a.artistId);
+
+        this.loadingArtists = false;
+      },
+      error: (err: any) => {
+        console.error('Failed to load artists', err);
+        this.loadingArtists = false;
+      },
+    });
+  }
+
+  onArtistCheckboxChange(artistId: string, checked: boolean) {
+    if (checked) {
+      if (!this.selectedArtistIds.includes(artistId)) {
+        this.selectedArtistIds = [...this.selectedArtistIds, artistId];
+      }
+    } else {
+      this.selectedArtistIds = this.selectedArtistIds.filter((id) => id !== artistId);
+    }
+  }
+
+  isArtistSelected(artistId: string): boolean {
+    return this.selectedArtistIds.includes(artistId);
+  }
 
   onFileSelected(event: Event) {
     const input = event.target as HTMLInputElement;
@@ -26,20 +86,21 @@ export class UploadTrack {
   }
 
   async upload() {
-    if (!this.selectedFile || !this.title) {
-      alert('Missing title or file');
+    if (!this.selectedFile || !this.title.trim() || this.selectedArtistIds.length === 0) {
+      alert('Missing required fields: file, title, and at least one artist');
       return;
     }
+
+    const genreIds = this.genreIdsRaw
+      .split(',')
+      .map((x) => x.trim())
+      .filter((x) => x.length > 0);
 
     try {
       this.uploading = true;
 
-      //presigned URL
-      const presign = await firstValueFrom(
-        this.contentService.getPresignedUrl()
-      );
+      const presign = await firstValueFrom(this.contentService.getPresignedUrl());
 
-      // upload file direktno u S3
       const uploadResponse = await fetch(presign.uploadUrl, {
         method: 'PUT',
         body: this.selectedFile,
@@ -52,17 +113,31 @@ export class UploadTrack {
         throw new Error('S3 upload failed');
       }
 
-      //metadata u DynamoDB
       await firstValueFrom(
         this.contentService.completeUpload({
-          title: this.title,
+          title: this.title.trim(),                 // naziv
           s3Key: presign.s3Key,
-          artistIds: ['demo-artist'], //nek neko promeni ovo kasnije
+          artistIds: this.selectedArtistIds,        // 1+ artista
+          genreIds,                                 // žanrovi
+          albumId: this.albumId.trim() || undefined,// optional single/album
+          imageUrl: this.imageUrl.trim() || undefined,
+
+          filename: this.selectedFile.name,         // naziv datoteke
+          fileType: this.selectedFile.type || 'audio/mpeg', // tip
+          fileSize: this.selectedFile.size,         // veličina
+          fileCreatedAt: undefined,                 // browser usually can’t reliably give true creation time
+          fileLastModified: new Date(this.selectedFile.lastModified).toISOString(), // poslednja izmena
         })
       );
 
+
       alert('Upload successful');
+
       this.title = '';
+      this.genreIdsRaw = '';
+      this.albumId = '';
+      this.imageUrl = '';
+      this.selectedArtistIds = [];
       this.selectedFile = undefined;
     } catch (err) {
       console.error(err);

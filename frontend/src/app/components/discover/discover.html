@@ -1,0 +1,88 @@
+<div class="min-h-screen bg-black text-zinc-100 flex justify-center">
+  <div class="w-full max-w-5xl px-12 py-16">
+
+    <header class="flex items-center justify-between mb-16">
+      <div>
+        <h1 class="text-4xl font-bold tracking-tight">Discover</h1>
+        <p class="mt-2 text-zinc-400 font-light italic">Filter by genre and artist</p>
+      </div>
+      <a
+        routerLink="/user-home-dashboard"
+        class="rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 font-semibold hover:bg-zinc-800 transition"
+      >
+        Back
+      </a>
+    </header>
+
+    <section class="card-bg rounded-[2rem] p-6 mb-10 border border-zinc-800/40">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div>
+          <label class="block text-xs uppercase tracking-widest text-zinc-500 mb-2">Genre</label>
+          <select
+            [(ngModel)]="selectedGenre"
+            (change)="onGenreChange()"
+            class="w-full rounded-xl bg-zinc-900 border border-zinc-700 px-4 py-3 text-zinc-100"
+          >
+            <option value="">Select genre</option>
+            @for (genre of genres; track genre) {
+              <option [value]="genre">{{ genre }}</option>
+            }
+          </select>
+          @if (loadingGenres) {
+            <p class="text-xs text-zinc-500 mt-2">Loading genres...</p>
+          }
+        </div>
+
+        <div>
+          <label class="block text-xs uppercase tracking-widest text-zinc-500 mb-2">Artist</label>
+          <select
+            [(ngModel)]="selectedArtistId"
+            (change)="onArtistChange()"
+            [disabled]="!selectedGenre || loadingArtists"
+            class="w-full rounded-xl bg-zinc-900 border border-zinc-700 px-4 py-3 text-zinc-100 disabled:opacity-50"
+          >
+            <option value="">Select artist</option>
+            @for (artist of artists; track artist.artistId) {
+              <option [value]="artist.artistId">{{ artist.name }}</option>
+            }
+          </select>
+          @if (loadingArtists) {
+            <p class="text-xs text-zinc-500 mt-2">Loading artists...</p>
+          }
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="text-xs text-emerald-500 uppercase tracking-[0.4em] font-black mb-8">Tracks</h2>
+
+      @if (loadingTracks) {
+        <p class="text-zinc-500">Loading tracks...</p>
+      } @else {
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+          @for (track of tracks; track getTrackId(track, $index)) {
+            <div class="card-bg p-4 rounded-[2rem] flex flex-col transition-all duration-300 hover:bg-zinc-800/40 group border border-transparent hover:border-zinc-700/30">
+              <img [src]="track.imageUrl || 'favicon.ico'"
+                   class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl">
+
+              <div class="flex-grow px-1">
+                <h3 class="text-sm font-bold leading-tight truncate mb-1">{{ track.title }}</h3>
+                <p class="text-[11px] text-zinc-500 mb-6 truncate">{{ getArtistNames(track.artistIds) }}</p>
+              </div>
+
+              <button
+                [routerLink]="['/single-track', getTrackId(track, $index)]"
+                class="btn-emerald w-fit px-5 py-2 text-[10px] font-bold rounded-xl uppercase tracking-widest"
+              >
+                Details
+              </button>
+            </div>
+          } @empty {
+            <p class="text-zinc-600 italic font-light col-span-full">No tracks for selected filters.</p>
+          }
+        </div>
+      }
+    </section>
+
+  </div>
+</div>

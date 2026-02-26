@@ -1,44 +1,64 @@
-<section class="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6 lg:px-8">
-  <div
-    class="rounded-2xl border border-zinc-700/70 bg-gradient-to-br from-zinc-900 to-slate-900 p-6 shadow-2xl"
-  >
-    <header class="mb-6">
-      <h2 class="text-2xl font-semibold text-zinc-100">Upload track</h2>
-      <p class="mt-2 text-sm leading-relaxed text-zinc-300">
-        Dodaj naslov i audio fajl da bi poslao pesmu u TuneVault.
-      </p>
-    </header>
+<div class="max-w-2xl mx-auto p-6 text-zinc-100">
+  <h1 class="text-2xl font-bold mb-6">Upload Track</h1>
 
-    <div class="mb-4 space-y-2">
-      <label for="track-title" class="block text-sm font-medium text-zinc-200">Naziv pesme</label>
-      <input
-        id="track-title"
-        type="text"
-        placeholder="npr. Midnight Echo"
-        [(ngModel)]="title"
-        class="block w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-slate-900 placeholder-slate-500 shadow-sm outline-none ring-emerald-500 transition focus:border-emerald-500 focus:ring-2"
-      />
+  <div class="space-y-4">
+    <div>
+      <label class="block text-sm mb-1">Title *</label>
+      <input [(ngModel)]="title" class="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2" />
     </div>
 
-    <div class="mb-6 space-y-2">
-      <label for="track-file" class="block text-sm font-medium text-zinc-200">Audio fajl</label>
-      <input
-        id="track-file"
-        type="file"
-        accept="audio/*"
-        (change)="onFileSelected($event)"
-        class="block w-full cursor-pointer rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-slate-900 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-emerald-600 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white hover:file:bg-emerald-500"
-      />
-      <small *ngIf="selectedFile" class="block text-xs text-zinc-400">Izabrano: {{ selectedFile.name }}</small>
+    <div>
+      <label class="block text-sm mb-1">Artists * (select one or more)</label>
+
+      <div *ngIf="loadingArtists" class="text-xs text-zinc-400">Loading artists...</div>
+
+      <div *ngIf="!loadingArtists" class="rounded-lg bg-zinc-900 border border-zinc-700 p-3 max-h-44 overflow-auto">
+        <div *ngFor="let artist of artists" class="flex items-center gap-2 py-1">
+          <input
+            type="checkbox"
+            [checked]="isArtistSelected(artist.artistId)"
+            (change)="onArtistCheckboxChange(artist.artistId, $any($event.target).checked)"
+          />
+          <span>{{ artist.name }}</span>
+        </div>
+
+        <p *ngIf="artists.length === 0" class="text-xs text-zinc-500">
+          No artists found. Create artist first from Admin dashboard.
+        </p>
+      </div>
+
+      <p class="text-xs text-zinc-400 mt-1">Selected: {{ selectedArtistIds.length }}</p>
+    </div>
+
+    <div>
+      <label class="block text-sm mb-1">Genres (comma separated)</label>
+      <input [(ngModel)]="genreIdsRaw" class="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2" />
+    </div>
+
+    <div>
+      <label class="block text-sm mb-1">Album ID (optional)</label>
+      <input [(ngModel)]="albumId" class="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2" />
+    </div>
+
+    <div>
+      <label class="block text-sm mb-1">Image URL (optional)</label>
+      <input [(ngModel)]="imageUrl" class="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2" />
+    </div>
+
+    <div>
+      <label class="block text-sm mb-1">Audio file *</label>
+      <input type="file" accept="audio/*" (change)="onFileSelected($event)" />
+      <p class="text-xs text-zinc-400 mt-1" *ngIf="selectedFile">
+        {{ selectedFile.name }} | {{ selectedFile.type || 'audio/mpeg' }} | {{ selectedFile.size }} bytes
+      </p>
     </div>
 
     <button
-      type="button"
       (click)="upload()"
-      [disabled]="uploading"
-      class="inline-flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-4 py-2.5 text-sm font-bold text-emerald-950 transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+      [disabled]="uploading || loadingArtists"
+      class="rounded-xl bg-emerald-500 px-4 py-2 font-semibold text-zinc-950 hover:bg-emerald-400 transition disabled:opacity-50"
     >
-      {{ uploading ? 'Uploading...' : 'Upload track' }}
+      {{ uploading ? 'Uploading...' : 'Upload' }}
     </button>
   </div>
-</section>
+</div>

@@ -1,22 +1,142 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { environment } from '../../environments/environment';
 import { Observable } from 'rxjs';
+import { environment } from '../../environments/environment';
+import { OidcSecurityService } from 'angular-auth-oidc-client';
+
+export type TrackDto = {
+  trackId: string;
+  contentId: string;
+  title: string;
+  artistIds: string[];
+  genreIds?: string[];
+  albumId?: string;
+  imageUrl?: string;
+  s3Key?: string;
+  createdAt?: string;
+};
+
+export type AlbumDto = {
+  albumId: string;
+  title: string;
+  artistIds: string[];
+  genreIds?: string[];
+  imageUrl?: string;
+  createdAt?: string;
+};
+
+export type ArtistDto = {
+  artistId: string;
+  name: string;
+};
+
+export type DiscoverArtistDTO = {
+  artistId: string;
+  name: string;
+};
+
+export type DiscoverTrackDTO = {
+  contentId: string;
+  title: string;
+  artistIds?: string[] | Set<string> | string;
+  imageUrl?: string;
+  s3Key?: string;
+  createdAt?: string;
+};
 
 @Injectable({ providedIn: 'root' })
 export class ContentService {
-  private baseUrl = environment.apiUrl;
+  private readonly baseUrl = environment.apiUrl;
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, 
+    private oidc: OidcSecurityService
+  ) {}
 
-  getPresignedUrl() {
-  return this.http.post<{
-    uploadUrl: string;
-    s3Key: string;
-  }>(`${environment.apiUrl}/content/presign`, {});
-}
+  // upload flow
+  getPresignedUrl(): Observable<{ uploadUrl: string; s3Key: string }> {
+    return this.http.post<{ uploadUrl: string; s3Key: string }>(
+      `${this.baseUrl}/content/presign`,
+      {}
+    );
+  }
 
-  completeUpload(payload: any): Observable<any> {
-    return this.http.post(`${this.baseUrl}/content/complete`, payload);
+  completeUpload(payload: unknown): Observable<{ success: boolean }> {
+    return this.http.post<{ success: boolean }>(
+      `${this.baseUrl}/content/complete`,
+      payload
+    );
+  }
+
+  // 1.5 view content
+  getTracks(): Observable<{ items: TrackDto[] }> {
+    return this.http.get<{ items: TrackDto[] }>(`${this.baseUrl}/content/tracks`);
+  }
+
+  getAlbums(): Observable<{ items: AlbumDto[] }> {
+    return this.http.get<{ items: AlbumDto[] }>(`${this.baseUrl}/content/albums`);
+  }
+
+  getContentById(id: string): Observable<{ item: TrackDto }> {
+    return this.http.get<{ item: TrackDto }>(`${this.baseUrl}/content/${id}`);
+  }
+
+  // 1.8 discover
+  getDiscoverGenres(): Observable<{ genres: string[] }> {
+    return this.http.get<{ genres: string[] }>(`${this.baseUrl}/discover/genres`);
+  }
+
+  getDiscoverArtistsByGenre(genre: string): Observable<{ artists: DiscoverArtistDTO[] }> {
+    return this.http.get<{ artists: DiscoverArtistDTO[] }>(
+      `${this.baseUrl}/discover/artists?genre=${encodeURIComponent(genre)}`
+    );
+  }
+
+  getDiscoverTracksByArtist(artistId: string): Observable<{ tracks: DiscoverTrackDTO[] }> {
+    return this.http.get<{ tracks: DiscoverTrackDTO[] }>(
+      `${this.baseUrl}/discover/tracks?artistId=${encodeURIComponent(artistId)}`
+    );
+  }
+
+  // 1.6 update
+  updateTrack(id: string, payload: {
+    title?: string;
+    artistIds?: string[];
+    genreIds?: string[];
+    albumId?: string;
+    imageUrl?: string;
+  }): Observable<{ success: boolean }> {
+    return this.http.put<{ success: boolean }>(`${this.baseUrl}/admin/tracks/${id}`, payload);
+  }
+
+
+  updateAlbum(id: string, payload: Partial<AlbumDto>): Observable<{ success: boolean }> {
+    return this.http.put<{ success: boolean }>(`${this.baseUrl}/admin/albums/${id}`, payload);
+  }
+
+  updateArtist(id: string, payload: { name?: string; biography?: string; genres?: string[] }): Observable<{ success: boolean }> {
+    return this.http.put<{ success: boolean }>(`${this.baseUrl}/admin/artists/${id}`, payload);
+  }
+
+  // 1.7 delete
+  deleteTrack(id: string): Observable<{ success: boolean }> {
+    return this.http.delete<{ success: boolean }>(`${this.baseUrl}/admin/tracks/${id}`);
+  }
+
+
+  deleteAlbum(id: string): Observable<{ success: boolean }> {
+    return this.http.delete<{ success: boolean }>(`${this.baseUrl}/admin/albums/${id}`);
+  }
+
+  deleteArtist(id: string): Observable<{ success: boolean }> {
+    return this.http.delete<{ success: boolean }>(`${this.baseUrl}/admin/artists/${id}`);
+  }
+
+  // stream
+  getStreamUrl(id: string): Observable<{ streamUrl: string }> {
+    return this.http.get<{ streamUrl: string }>(`${this.baseUrl}/content/${id}/stream`);
+  }
+
+  getIdTokenClaims() {
+    return this.oidc.getPayloadFromIdToken();
   }
 }

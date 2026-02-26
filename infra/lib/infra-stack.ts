@@ -151,8 +151,6 @@ export class InfraStack extends cdk.Stack {
       ],
     });
 
-    
-
     // DynamoDB tabele (posebno po entitetu)
     const artistsTable = new dynamodb.Table(this, "ArtistsTable", {
       partitionKey: { name: "artistId", type: dynamodb.AttributeType.STRING },
@@ -174,9 +172,11 @@ export class InfraStack extends cdk.Stack {
 
     const genresTable = new dynamodb.Table(this, "GenresTable", {
       partitionKey: { name: "genreId", type: dynamodb.AttributeType.STRING },
+      sortKey: { name: "itemKey", type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
+
 
     // Content table (metapodaci trackova + S3 link)
     const contentTable = new dynamodb.Table(this, "ContentTable", {
@@ -201,13 +201,138 @@ export class InfraStack extends cdk.Stack {
       handler: "handler",
       environment: {
         CONTENT_TABLE: contentTable.tableName,
+        TRACKS_TABLE: tracksTable.tableName,
         BUCKET_NAME: contentBucket.bucketName,
       },
     });
 
+
+    const getTracksLambda = new nodejs.NodejsFunction(this, "GetTracksLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/content/get/getTracks/handler.ts"),
+      handler: "handler",
+      environment: {
+        TRACKS_TABLE: tracksTable.tableName,
+      },
+    });
+
+    const getAlbumsLambda = new nodejs.NodejsFunction(this, "GetAlbumsLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/content/get/getAlbums/handler.ts"),
+      handler: "handler",
+      environment: {
+        ALBUMS_TABLE: albumsTable.tableName,
+      },
+    });
+
+    const getArtistsLambda = new nodejs.NodejsFunction(this, "GetArtistsLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/artists/getAll/handler.ts"),
+      handler: "handler",
+      environment: {
+        ARTISTS_TABLE: artistsTable.tableName,
+      },
+    });
+
+    const getContentLambda = new nodejs.NodejsFunction(this, "GetContentLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/content/get/getContent/handler.ts"),
+      handler: "handler",
+      environment: {
+        CONTENT_TABLE: contentTable.tableName,
+        TRACKS_TABLE: tracksTable.tableName,
+      },
+    });
+
+    const getStreamLambda = new nodejs.NodejsFunction(this, "GetStreamLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/content/get/getStream/handler.ts"),
+      handler: "handler",
+      environment: {
+        CONTENT_TABLE: contentTable.tableName,
+        BUCKET_NAME: contentBucket.bucketName,
+      },
+    });
+
+
+    const discoverGenresLambda = new nodejs.NodejsFunction(this, "DiscoverGenresLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/discover/getGenres/handler.ts"),
+      handler: "handler",
+      environment: { GENRES_TABLE: genresTable.tableName },
+    });
+
+    const discoverArtistsByGenreLambda = new nodejs.NodejsFunction(this, "DiscoverArtistsByGenreLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/discover/getArtistsByGenre/handler.ts"),
+      handler: "handler",
+      environment: {
+        GENRES_TABLE: genresTable.tableName,
+      },
+    });
+
+
+    const discoverTracksByArtistLambda = new nodejs.NodejsFunction(this, "DiscoverTracksByArtistLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/discover/getTracksByArtist/handler.ts"),
+      handler: "handler",
+        environment: { TRACKS_TABLE: tracksTable.tableName },
+    });
+
+    // update track
+    const updateTrackLambda = new nodejs.NodejsFunction(this, "UpdateTrackLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/content/update/handler.ts"),
+      handler: "handler",
+      environment: {
+        TRACKS_TABLE: tracksTable.tableName,
+      },
+    });
+
+    // delete track
+    const deleteTrackLambda = new nodejs.NodejsFunction(this, "DeleteTrackLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/content/delete/handler.ts"),
+      handler: "handler",
+      environment: {
+        TRACKS_TABLE: tracksTable.tableName,
+        CONTENT_TABLE: contentTable.tableName,
+        BUCKET_NAME: contentBucket.bucketName,
+      },
+    });
+
+
+
     // IAM permissions
     contentBucket.grantPut(presignLambda);
     contentTable.grantWriteData(completeLambda);
+
+    contentTable.grantReadData(getContentLambda);
+    albumsTable.grantReadData(getAlbumsLambda);
+
+    genresTable.grantReadData(discoverGenresLambda);
+    genresTable.grantReadData(discoverArtistsByGenreLambda);
+    tracksTable.grantReadData(discoverTracksByArtistLambda);
+
+    artistsTable.grantReadData(getArtistsLambda);
+
+    tracksTable.grantWriteData(completeLambda);
+
+    tracksTable.grantReadData(getTracksLambda);
+
+    contentTable.grantReadData(getStreamLambda);
+    contentBucket.grantRead(getStreamLambda);
+
+    tracksTable.grantWriteData(updateTrackLambda);
+    contentTable.grantReadData(getContentLambda);
+    tracksTable.grantReadData(getContentLambda);
+
+    tracksTable.grantReadWriteData(deleteTrackLambda);
+    contentTable.grantReadWriteData(deleteTrackLambda);
+    contentBucket.grantDelete(deleteTrackLambda);
+
+
+
 
     // /content
     const content = api.root.addResource("content");
@@ -221,6 +346,28 @@ export class InfraStack extends cdk.Stack {
       authorizationType: apigw.AuthorizationType.COGNITO,
     });
 
+    // GET /content/tracks
+    const tracks = content.addResource("tracks");
+    tracks.addMethod("GET", new apigw.LambdaIntegration(getTracksLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+    // GET /content/albums
+    const albums = content.addResource("albums");
+    albums.addMethod("GET", new apigw.LambdaIntegration(getAlbumsLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+    // GET /content/{id}
+    const contentById = content.addResource("{id}");
+    contentById.addMethod("GET", new apigw.LambdaIntegration(getContentLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+
     // POST /content/complete (protected)
     const complete = content.addResource("complete");
 
@@ -228,6 +375,56 @@ export class InfraStack extends cdk.Stack {
       authorizer: cognitoAuthorizer,
       authorizationType: apigw.AuthorizationType.COGNITO,
     });
+
+    // discover
+    const discover = api.root.addResource("discover");
+
+    const discoverGenres = discover.addResource("genres");
+    discoverGenres.addMethod("GET", new apigw.LambdaIntegration(discoverGenresLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+    const discoverArtists = discover.addResource("artists");
+    discoverArtists.addMethod("GET", new apigw.LambdaIntegration(discoverArtistsByGenreLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+    const discoverTracks = discover.addResource("tracks");
+    discoverTracks.addMethod("GET", new apigw.LambdaIntegration(discoverTracksByArtistLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+
+    const artists = api.root.addResource("artists");
+    artists.addMethod("GET", new apigw.LambdaIntegration(getArtistsLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+    // stream
+    const contentStream = contentById.addResource("stream");
+    contentStream.addMethod("GET", new apigw.LambdaIntegration(getStreamLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+    // update track
+    const adminTracks = admin.addResource("tracks");
+    const adminTrackById = adminTracks.addResource("{id}");
+    adminTrackById.addMethod("PUT", new apigw.LambdaIntegration(updateTrackLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+    // delete track
+    adminTrackById.addMethod("DELETE", new apigw.LambdaIntegration(deleteTrackLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
 
     // GET /content -> list (contentTable.grantReadData)
     // GET /content/{id} -> detail

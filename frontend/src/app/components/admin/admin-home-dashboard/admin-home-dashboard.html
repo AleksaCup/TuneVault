@@ -6,7 +6,7 @@
         <h1 class="text-4xl font-bold tracking-tight">Admin Dashboard</h1>
         <p class="mt-2 text-zinc-400 font-light italic">Managing the vault</p>
       </div>
-      <button (click)="openAddContentDialog()" class="btn-emerald flex items-center gap-2 shadow-lg shadow-emerald-500/20">
+      <button type="button" (click)="openAddContentDialog()" class="btn-emerald flex items-center gap-2 shadow-lg shadow-emerald-500/20">
         <span class="text-xl">+</span> Add Content
       </button>
     </header>
@@ -103,7 +103,7 @@
 
 @if (isDialogOpen) {
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" (click)="closeDialog()"></div>
+    <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" type="button" (click)="closeDialog()"></div>
 
     <div class="relative bg-white w-full max-w-2xl rounded-[3rem] shadow-2xl overflow-hidden transition-all duration-500">
 
@@ -117,17 +117,17 @@
           </div>
 
           <div class="grid grid-cols-3 gap-6">
-            <button (click)="selectType('artist')" class="group p-8 rounded-[2.5rem] border-2 border-zinc-100 hover:border-emerald-500 hover:bg-emerald-50/30 transition-all flex flex-col items-center">
+            <button type="button" (click)="selectType('artist')" class="group p-8 rounded-[2.5rem] border-2 border-zinc-100 hover:border-emerald-500 hover:bg-emerald-50/30 transition-all flex flex-col items-center">
               <span class="text-5xl mb-4 group-hover:scale-110 transition-transform">👤</span>
               <span class="font-bold text-black uppercase tracking-widest text-xs">Artist</span>
             </button>
 
-            <button (click)="selectType('track')" class="group p-8 rounded-[2.5rem] border-2 border-zinc-100 hover:border-emerald-500 hover:bg-emerald-50/30 transition-all flex flex-col items-center">
+            <button type="button" (click)="selectType('track')" class="group p-8 rounded-[2.5rem] border-2 border-zinc-100 hover:border-emerald-500 hover:bg-emerald-50/30 transition-all flex flex-col items-center">
               <span class="text-5xl mb-4 group-hover:scale-110 transition-transform">🎵</span>
               <span class="font-bold text-black uppercase tracking-widest text-xs">Track</span>
             </button>
 
-            <button (click)="selectType('album')" class="group p-8 rounded-[2.5rem] border-2 border-zinc-100 hover:border-emerald-500 hover:bg-emerald-50/30 transition-all flex flex-col items-center">
+            <button type="button" (click)="selectType('album')" class="group p-8 rounded-[2.5rem] border-2 border-zinc-100 hover:border-emerald-500 hover:bg-emerald-50/30 transition-all flex flex-col items-center">
               <span class="text-5xl mb-4 group-hover:scale-110 transition-transform">💿</span>
               <span class="font-bold text-black uppercase tracking-widest text-xs">Album</span>
             </button>
@@ -136,7 +136,7 @@
 
         @if (currentStep === 2 && selectedType === 'artist') {
           <div class="mb-8 flex items-center gap-4">
-            <button (click)="currentStep = 1" class="text-zinc-400 hover:text-black">← Back</button>
+            <button type="button" (click)="currentStep = 1" class="text-zinc-400 hover:text-black">← Back</button>
             <h2 class="text-2xl font-bold text-black">New Artist</h2>
           </div>
 
@@ -167,6 +167,10 @@
             </div>
           </form>
         }
+        @if (currentStep !== 1 && !(currentStep === 2 && selectedType === 'artist')) {
+          <p class="text-black">Unexpected dialog state. Returning to step 1...</p>
+        }
+
       </div>
     </div>
   </div>

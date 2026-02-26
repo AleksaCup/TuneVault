@@ -5,15 +5,17 @@
       <button routerLink="/admin-home-dashboard" class="text-zinc-500 hover:text-white transition text-sm flex items-center gap-2">
         ← Back to Dashboard
       </button>
-      <div class="flex gap-3">
-        <button (click)="onEdit()" class="btn-emerald px-8 py-2 rounded-xl font-bold text-sm shadow-lg shadow-emerald-500/20">
-          Edit Track
-        </button>
+      @if (isAdmin) {
+        <div class="flex gap-3">
+          <button (click)="onEdit()" class="btn-emerald px-8 py-2 rounded-xl font-bold text-sm shadow-lg shadow-emerald-500/20">
+            Edit Track
+          </button>
+          <button (click)="onDelete()" class="px-6 py-2 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition text-sm">
+            Delete
+          </button>
+        </div>
+      }
 
-        <button (click)="onDelete()" class="px-6 py-2 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition text-sm">
-          Delete
-        </button>
-      </div>
     </div>
 
     <div class="flex flex-col items-center text-center">
@@ -29,7 +31,49 @@
       </div>
 
       <h1 class="text-5xl font-black tracking-tighter mb-4">{{track.title}}</h1>
-      <p class="text-2xl text-zinc-400 font-light mb-8">by <span class="text-emerald-500 font-medium">{{track.artistIds[0]}}</span></p>
+      <p class="text-2xl text-zinc-400 font-light mb-8">
+        by <span class="text-emerald-500 font-medium">{{ artistNames[0] || 'Unknown artist' }}</span>
+      </p>
+
+      <div class="w-full max-w-xl mt-4 mb-8">
+        <audio *ngIf="streamUrl" [src]="streamUrl" controls class="w-full"></audio>
+        <p *ngIf="loadingStream" class="text-zinc-400 text-sm mt-2">Loading audio...</p>
+      </div>
+
+      @if (isEditing) {
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" (click)="cancelEdit()"></div>
+
+          <div class="relative w-full max-w-2xl rounded-2xl border border-zinc-700 bg-zinc-900 p-6">
+            <button class="absolute top-3 right-4 text-zinc-400 hover:text-white text-xl" (click)="cancelEdit()">×</button>
+
+            <h2 class="text-xl font-bold mb-4">Edit Track</h2>
+
+            <label class="block text-xs text-zinc-400 mb-1">Title</label>
+            <input [(ngModel)]="editForm.title" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-3" />
+
+            <label class="block text-xs text-zinc-400 mb-1">Artist IDs (comma)</label>
+            <input [(ngModel)]="editForm.artistIdsRaw" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-3" />
+
+            <label class="block text-xs text-zinc-400 mb-1">Genres (comma)</label>
+            <input [(ngModel)]="editForm.genreIdsRaw" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-3" />
+
+            <label class="block text-xs text-zinc-400 mb-1">Album ID</label>
+            <input [(ngModel)]="editForm.albumId" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-3" />
+
+            <label class="block text-xs text-zinc-400 mb-1">Image URL</label>
+            <input [(ngModel)]="editForm.imageUrl" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-4" />
+
+            <div class="flex gap-2">
+              <button (click)="saveEdit()" [disabled]="saving" class="btn-emerald px-4 py-2 rounded-lg">
+                {{ saving ? 'Saving...' : 'Save' }}
+              </button>
+              <button (click)="cancelEdit()" class="px-4 py-2 rounded-lg border border-zinc-600">Cancel</button>
+            </div>
+          </div>
+        </div>
+      }
+
 
       <div class="flex gap-3 justify-center mb-12">
         @for (genre of track.genreIds; track genre) {

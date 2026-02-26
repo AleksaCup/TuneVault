@@ -22,9 +22,7 @@ export const handler: APIGatewayProxyHandlerV2 = async () => {
       ContentType: "audio/mpeg",
     });
 
-    const uploadUrl = await getSignedUrl(s3, command, {
-      expiresIn: 3600,
-    });
+    const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 3600 });
 
     return {
       statusCode: 200,

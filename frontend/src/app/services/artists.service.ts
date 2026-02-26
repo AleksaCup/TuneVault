@@ -11,4 +11,11 @@ export class ArtistService {
   createArtist(artistData: { name: string, biography: string, genres: string[] }) {
     return this.http.post(`${this.apiUrl}/admin/artists`, artistData);
   }
+
+  getArtists() {
+    return this.http.get<{ items: { artistId: string; name: string; imageUrl?: string }[] }>(
+      `${this.apiUrl}/artists`
+    );
+  }
+
 }
