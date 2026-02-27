@@ -50,11 +50,13 @@ export interface TrackCard {
   artistIds: string[];
   imageUrl?: string;
 }
+
 export interface ArtistCard {
   artistId: string;
   name: string;
   imageUrl?: string;
 }
+
 export interface AlbumCard {
   albumId: string;
   title: string;

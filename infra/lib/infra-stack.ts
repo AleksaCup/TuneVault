@@ -225,6 +225,26 @@ export class InfraStack extends cdk.Stack {
       },
     });
 
+    const getAlbumsByArtistLambda = new nodejs.NodejsFunction(this, "GetAlbumsByArtistLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/content/get/getAlbumsByArtist/handler.ts"),
+      handler: "handler",
+      environment: {
+        ALBUMS_TABLE: albumsTable.tableName,
+      },
+    });
+
+    const getTracksByArtistLambda = new nodejs.NodejsFunction(this, "GetTracksByArtistLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/content/get/getTracksByArtist/handler.ts"),
+      handler: "handler",
+      environment: {
+        TRACKS_TABLE: tracksTable.tableName,
+      },
+    });
+
+
+
     const getArtistsLambda = new nodejs.NodejsFunction(this, "GetArtistsLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
       entry: path.join(__dirname, "../lambda/artists/getAll/handler.ts"),
@@ -233,6 +253,8 @@ export class InfraStack extends cdk.Stack {
         ARTISTS_TABLE: artistsTable.tableName,
       },
     });
+
+
 
     const getContentLambda = new nodejs.NodejsFunction(this, "GetContentLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
@@ -435,6 +457,43 @@ export class InfraStack extends cdk.Stack {
 
     //==========Artists=================
 
+    const getSingleArtistLambda = new nodejs.NodejsFunction(this, "GetSingleArtistLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/artists/getOne/handler.ts"),
+      handler: "handler",
+      environment: {
+        ARTISTS_TABLE: artistsTable.tableName,
+      },
+    });
+
+    artistsTable.grantReadData(getSingleArtistLambda);
+    const artistIdPublic = artists.addResource("{artistId}");
+    artistIdPublic.addMethod("GET", new apigw.LambdaIntegration(getSingleArtistLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+    albumsTable.grantReadData(getAlbumsByArtistLambda);
+    tracksTable.grantReadData(getTracksByArtistLambda);
+
+
+    const albumsRoot = api.root.addResource("albums");
+    const albumsArtists = albumsRoot.addResource("artists");
+    const albumsByArtistId = albumsArtists.addResource("{artistId}");
+    albumsByArtistId.addMethod("GET", new apigw.LambdaIntegration(getAlbumsByArtistLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+    const tracksRoot = api.root.addResource("tracks");
+    const tracksArtists = tracksRoot.addResource("artists");
+    const tracksByArtistId = tracksArtists.addResource("{artistId}");
+    tracksByArtistId.addMethod("GET", new apigw.LambdaIntegration(getTracksByArtistLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+
     const createArtistLambda = new nodejs.NodejsFunction(this, "CreateArtistLambda", {
       entry: path.join(__dirname, "../lambda/artists/create/handler.ts"),
       environment: {
@@ -448,6 +507,37 @@ export class InfraStack extends cdk.Stack {
 
     const artistsResource = admin.addResource("artists");
     artistsResource.addMethod("POST", new apigw.LambdaIntegration(createArtistLambda), {
+      authorizer: cognitoAuthorizer,
+    });
+
+    const artistIdResource = artistsResource.addResource("{artistId}");
+
+    // update artist
+    const updateArtistLambda = new nodejs.NodejsFunction(this, "UpdateArtistLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/artists/update/handler.ts"),
+      handler: "handler",
+      environment: {
+        ARTISTS_TABLE: artistsTable.tableName,
+      },
+    });
+    artistsTable.grantWriteData(updateArtistLambda);
+    artistIdResource.addMethod("PUT", new apigw.LambdaIntegration(updateArtistLambda), {
+      authorizer: cognitoAuthorizer,
+    });
+
+    // delete artist
+    const deleteArtistLambda = new nodejs.NodejsFunction(
+        this, "DeleteArtistLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/artists/delete/handler.ts"),
+      handler: "handler",
+      environment: {
+        ARTISTS_TABLE: artistsTable.tableName,
+      },
+    });
+    artistsTable.grantReadWriteData(deleteArtistLambda);
+    artistIdResource.addMethod("DELETE", new apigw.LambdaIntegration(deleteArtistLambda), {
       authorizer: cognitoAuthorizer,
     });
 
