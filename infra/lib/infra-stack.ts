@@ -521,9 +521,10 @@ export class InfraStack extends cdk.Stack {
         ARTISTS_TABLE: artistsTable.tableName,
       },
     });
-    artistsTable.grantWriteData(updateArtistLambda);
+    artistsTable.grantReadWriteData(updateArtistLambda);
     artistIdResource.addMethod("PUT", new apigw.LambdaIntegration(updateArtistLambda), {
       authorizer: cognitoAuthorizer,
+      // authorizationType: apigw.AuthorizationType.COGNITO,
     });
 
     // delete artist
@@ -539,6 +540,7 @@ export class InfraStack extends cdk.Stack {
     artistsTable.grantReadWriteData(deleteArtistLambda);
     artistIdResource.addMethod("DELETE", new apigw.LambdaIntegration(deleteArtistLambda), {
       authorizer: cognitoAuthorizer,
+      // authorizationType: apigw.AuthorizationType.COGNITO,
     });
 
   }

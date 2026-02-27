@@ -67,3 +67,49 @@
 
   </div>
 </div>
+
+
+@if (showEditModal){
+<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+  <div class="bg-zinc-900 border border-zinc-800 w-full max-w-lg rounded-[2.5rem] p-8 shadow-2xl">
+
+    <div class="mb-8">
+      <h2 class="text-2xl font-black tracking-tight text-white">Edit Artist</h2>
+      <p class="text-zinc-500 text-sm">Update profile information for {{artist?.name}}</p>
+    </div>
+
+    <div class="space-y-6">
+      <div>
+        <label class="block text-[10px] uppercase tracking-[0.2em] text-emerald-500 font-black mb-2">Artist Name</label>
+        <input [(ngModel)]="editData.name" type="text"
+               class="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition">
+      </div>
+
+      <div>
+        <label class="block text-[10px] uppercase tracking-[0.2em] text-emerald-500 font-black mb-2">Biography</label>
+        <textarea [(ngModel)]="editData.biography" rows="4"
+                  class="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition resize-none"></textarea>
+      </div>
+
+      <div>
+        <label class="block text-[10px] uppercase tracking-[0.2em] text-emerald-500 font-black mb-2">Genres (comma separated)</label>
+        <input [(ngModel)]="genresInput" type="text" placeholder="Rock, Pop, Techno"
+               class="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition">
+      </div>
+    </div>
+
+    <div class="flex gap-3 mt-10">
+      <button (click)="closeModal()"
+              class="flex-1 px-6 py-3 rounded-xl bg-zinc-800 text-white text-sm font-bold hover:bg-zinc-700 transition">
+        Cancel
+      </button>
+      <button (click)="submitEdit()"
+              [disabled]="loading || !isFormValid()"
+              class="flex-1 btn-emerald px-6 py-3 rounded-xl text-sm font-bold disabled:opacity-30 disabled:cursor-not-allowed">
+        {{ loading ? 'Updating...' : 'Save Changes' }}
+      </button>
+    </div>
+
+  </div>
+</div>
+}
