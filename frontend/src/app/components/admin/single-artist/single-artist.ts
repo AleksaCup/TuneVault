@@ -26,6 +26,8 @@
     trackPage = 1;
     pageSize = 4;
 
+    isAdmin = false;
+
     showEditModal = false;
     genresInput = '';
     editData: UpdateArtistDTO = {
@@ -37,6 +39,8 @@
 
     selectedFile: File | null = null;
     imagePreview: string | null = null;
+    isSubscribed = false;
+    subscribing = false;
 
     constructor(private route: ActivatedRoute,    private cdr: ChangeDetectorRef, private router: Router, private artistService: ArtistService, private contentService: ContentService) {}
 
@@ -44,6 +48,7 @@
       this.route.paramMap.subscribe(params => {
         const id = params.get('id');
         if (id) {
+          this.detectAdminRole();
           this.loadArtistData(id);
         }
       });
@@ -240,6 +245,35 @@
       }
     }
 
+    detectAdminRole() {
+      this.contentService.getIdTokenClaims().subscribe((claims: any) => {
+        const raw = claims?.['cognito:groups'];
+        const groups = Array.isArray(raw)
+          ? raw
+          : typeof raw === 'string'
+            ? raw.split(',').map((x: string) => x.trim())
+            : [];
+        this.isAdmin = groups.includes('Admin');
+      });
+    }
+
+    toggleSubscribe() {
+      if (!this.artist?.artistId) return;
+
+      this.subscribing = true;
+      this.artistService.toggleSubscription(this.artist.artistId, 'ARTIST').subscribe({
+        next: (res: any) => {
+
+          this.isSubscribed = res.subscribed;
+          this.subscribing = false;
+          this.cdr.detectChanges();
+        },
+        error: (err) => {
+          console.error('Subscription error', err);
+          this.subscribing = false;
+        }
+      });
+    }
   }
 
 

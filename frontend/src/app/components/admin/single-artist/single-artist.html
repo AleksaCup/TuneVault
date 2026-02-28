@@ -5,14 +5,40 @@
       <button routerLink="/admin-home-dashboard" class="text-zinc-500 hover:text-white transition text-sm flex items-center gap-2">
         <span class="text-lg">←</span> Back
       </button>
-      <div class="flex gap-3">
-        <button (click)="onEdit()" class="btn-emerald px-8 py-2 rounded-xl font-bold text-sm shadow-lg shadow-emerald-500/20">
-          Edit Artist
-        </button>
-        <button (click)="onDelete()" class="px-6 py-2 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition text-sm font-medium">
-          Delete
-        </button>
-      </div>
+      @if (isAdmin) {
+        <div class="flex gap-3">
+          <button (click)="onEdit()" class="btn-emerald px-8 py-2 rounded-xl font-bold text-sm shadow-lg shadow-emerald-500/20">
+            Edit Artist
+          </button>
+          <button (click)="onDelete()" class="px-6 py-2 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition text-sm font-medium">
+            Delete
+          </button>
+        </div>
+      }
+      @if (!isAdmin) {
+        <div class="mt-10">
+          <button
+            (click)="toggleSubscribe()"
+            [disabled]="subscribing"
+            class="group relative overflow-hidden px-10 py-3 rounded-full font-black text-[11px] uppercase tracking-[0.2em] transition-all duration-300 shadow-2xl"
+            [ngClass]="isSubscribed ? 'bg-zinc-800 text-zinc-400 border border-zinc-700 hover:border-red-500/50 hover:text-red-500' : 'btn-emerald text-black shadow-emerald-500/20'"
+          >
+            <div class="flex items-center gap-2">
+              @if (subscribing) {
+                <span class="animate-spin">⏳</span>
+                <span>Processing...</span>
+              } @else {
+                @if (isSubscribed) {
+                  <span class="group-hover:hidden">✓ Subscribed</span>
+                  <span class="hidden group-hover:inline">Unsubscribe?</span>
+                } @else {
+                  <span>Subscribe to Artist</span>
+                }
+              }
+            </div>
+          </button>
+        </div>
+      }
     </div>
 
     <div class="flex flex-col items-center mb-24 text-center">

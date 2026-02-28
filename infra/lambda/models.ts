@@ -44,7 +44,7 @@ export interface Rating {
     timestamp: string;
 }
 
-export type SubscriptionType = 'ARTIST' | 'ALBUM' | 'GENRE';
+export type SubscriptionType = 'ARTIST' | 'GENRE';
 
 export interface Subscription {
     userId: string;

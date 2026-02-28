@@ -13,10 +13,6 @@ const headers = {
 };
 
 export const handler: Handler = async (event: any) => {
-    if (event.requestContext.http?.method === 'OPTIONS') {
-        return { statusCode: 200, headers, body: '' };
-    }
-
     try{
         const userId = event.requestContext.authorizer?.claims?.sub;
         if (!userId) {

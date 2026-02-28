@@ -475,6 +475,12 @@ export class InfraStack extends cdk.Stack {
       authorizationType: apigw.AuthorizationType.COGNITO,
     });
 
+    const subscriptions = api.root.addResource("subscriptions");
+    subscriptions.addMethod("POST", new apigw.LambdaIntegration(subscribeLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
 
     // GET /content -> list (contentTable.grantReadData)
     // GET /content/{id} -> detail
