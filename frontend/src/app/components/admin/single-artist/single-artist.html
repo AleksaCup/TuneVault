@@ -2,17 +2,37 @@
   <div class="w-full max-w-5xl px-12 py-16">
 
     <div class="flex justify-between items-center mb-16">
-      <button routerLink="/admin-home-dashboard" class="text-zinc-500 hover:text-white transition text-sm">← Back</button>
+      <button routerLink="/admin-home-dashboard" class="text-zinc-500 hover:text-white transition text-sm flex items-center gap-2">
+        <span class="text-lg">←</span> Back
+      </button>
       <div class="flex gap-3">
-        <button (click)="onEdit()" class="btn-emerald px-8 py-2 rounded-xl font-bold text-sm shadow-lg shadow-emerald-500/20">Edit Artist</button>
-        <button (click)="onDelete()" class="px-6 py-2 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition text-sm font-medium">Delete</button>
+        <button (click)="onEdit()" class="btn-emerald px-8 py-2 rounded-xl font-bold text-sm shadow-lg shadow-emerald-500/20">
+          Edit Artist
+        </button>
+        <button (click)="onDelete()" class="px-6 py-2 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition text-sm font-medium">
+          Delete
+        </button>
       </div>
     </div>
 
     <div class="flex flex-col items-center mb-24 text-center">
-      <div class="w-40 h-40 bg-zinc-900 rounded-full flex items-center justify-center text-6xl shadow-2xl mb-8 border border-zinc-800">👤</div>
-      <h1 class="text-6xl font-black tracking-tighter mb-4">{{artist.name}}</h1>
-      <p class="max-w-2xl text-zinc-400 font-light leading-relaxed">{{artist.biography}}</p>
+      <div class="w-40 h-40 bg-zinc-900 rounded-full flex items-center justify-center overflow-hidden shadow-2xl mb-8 border border-zinc-800 transition-transform hover:scale-105 duration-500">
+        @if (artist?.imageUrl) {
+          <img [src]="artist?.imageUrl" class="w-full h-full object-cover" alt="Artist Profile">
+        } @else {
+          <span class="text-6xl">👤</span>
+        }
+      </div>
+      <h1 class="text-6xl font-black tracking-tighter mb-4 text-white">{{artist?.name}}</h1>
+      <p class="max-w-2xl text-zinc-400 font-light leading-relaxed">{{artist?.biography}}</p>
+
+      <div class="flex flex-wrap justify-center gap-2 mt-6">
+        @for (genre of artist?.genres; track genre) {
+          <span class="px-3 py-1 bg-zinc-900 rounded-full text-[10px] uppercase tracking-widest text-emerald-500 border border-emerald-500/20">
+            {{genre}}
+          </span>
+        }
+      </div>
     </div>
 
     <section class="mb-20">
@@ -28,7 +48,7 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
         @for (album of pagedAlbums; track album.albumId) {
           <div class="card-bg p-4 rounded-[2rem] transition-all hover:bg-zinc-800/40 group border border-transparent hover:border-zinc-700/30">
-            <img [src]="album.imageUrl" class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl">
+            <img [src]="album.imageUrl" class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl" alt="Album cover">
             <h3 class="text-sm font-bold truncate mb-1">{{album.title}}</h3>
             <button [routerLink]="['/single-album', album.albumId]" class="btn-emerald w-fit px-5 py-2 text-[10px] font-bold rounded-xl uppercase tracking-widest mt-4">View</button>
           </div>
@@ -53,7 +73,7 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
         @for (track of pagedTracks; track track.trackId) {
           <div class="card-bg p-4 rounded-[2rem] transition-all hover:bg-zinc-800/40 group border border-transparent hover:border-zinc-700/30">
-            <img [src]="track.imageUrl" class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl">
+            <img [src]="track.imageUrl" class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl" alt="Track cover">
             <h3 class="text-sm font-bold truncate mb-1">{{track.title}}</h3>
             <button [routerLink]="['/single-track', track.trackId]" class="btn-emerald w-fit px-5 py-2 text-[10px] font-bold rounded-xl uppercase tracking-widest mt-4">Details</button>
           </div>
@@ -67,3 +87,82 @@
 
   </div>
 </div>
+
+@if (showEditModal) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-zinc-900 border border-zinc-800 w-full max-w-lg rounded-[2.5rem] p-8 shadow-2xl animate-in fade-in zoom-in duration-300">
+
+      <div class="mb-8">
+        <h2 class="text-2xl font-black tracking-tight text-white">Edit Artist</h2>
+        <p class="text-zinc-500 text-sm">Update profile information for {{artist?.name}}</p>
+      </div>
+
+      <div class="flex flex-col items-center mb-10">
+        <div class="relative group w-36 h-36">
+          <div class="w-full h-full rounded-full bg-black border-2 border-zinc-800 flex items-center justify-center overflow-hidden shadow-2xl transition-all duration-500 group-hover:border-emerald-500/50">
+            @if (imagePreview) {
+              <img [src]="imagePreview" class="w-full h-full object-cover">
+            } @else if (artist?.imageUrl) {
+              <img [src]="artist?.imageUrl" class="w-full h-full object-cover">
+            } @else {
+              <span class="text-5xl text-zinc-800">👤</span>
+            }
+          </div>
+
+          <input type="file"
+                 (change)="onFileSelected($event)"
+                 accept="image/*"
+                 class="absolute inset-0 opacity-0 cursor-pointer z-20">
+
+          <div class="absolute inset-0 bg-emerald-500/20 backdrop-blur-[2px] rounded-full opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-all duration-300 z-10 pointer-events-none">
+            <span class="text-2xl mb-1">✏️</span>
+            <span class="text-[9px] font-black text-white uppercase tracking-[0.2em]">Update</span>
+          </div>
+
+          <div class="absolute bottom-1 right-1 bg-emerald-500 text-black w-8 h-8 rounded-full flex items-center justify-center shadow-lg border-4 border-zinc-900 z-15 group-hover:scale-110 transition-transform duration-300">
+            <span class="text-xs">📸</span>
+          </div>
+        </div>
+
+        <p class="mt-4 text-[10px] uppercase tracking-widest font-bold"
+           [class.text-emerald-400]="selectedFile"
+           [class.text-zinc-600]="!selectedFile">
+          {{ selectedFile ? selectedFile.name : 'Click avatar to change' }}
+        </p>
+      </div>
+
+      <div class="space-y-6">
+        <div>
+          <label class="block text-[10px] uppercase tracking-[0.2em] text-emerald-500 font-black mb-2">Artist Name</label>
+          <input [(ngModel)]="editData.name" type="text"
+                 class="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition text-white">
+        </div>
+
+        <div>
+          <label class="block text-[10px] uppercase tracking-[0.2em] text-emerald-500 font-black mb-2">Biography</label>
+          <textarea [(ngModel)]="editData.biography" rows="4"
+                    class="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition resize-none text-white"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-[10px] uppercase tracking-[0.2em] text-emerald-500 font-black mb-2">Genres</label>
+          <input [(ngModel)]="genresInput" type="text" placeholder="Rock, Pop, Techno"
+                 class="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition text-white">
+        </div>
+      </div>
+
+      <div class="flex gap-3 mt-10">
+        <button (click)="closeModal()"
+                class="flex-1 px-6 py-3 rounded-xl bg-zinc-800 text-white text-sm font-bold hover:bg-zinc-700 transition">
+          Cancel
+        </button>
+        <button (click)="submitEdit()"
+                [disabled]="loading || !isFormValid()"
+                class="flex-1 btn-emerald px-6 py-3 rounded-xl text-sm font-bold disabled:opacity-30 flex items-center justify-center gap-2">
+          {{ loading ? 'Saving...' : 'Save Changes' }}
+        </button>
+      </div>
+
+    </div>
+  </div>
+}

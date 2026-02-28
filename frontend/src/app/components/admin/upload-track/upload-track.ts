@@ -99,13 +99,15 @@ export class UploadTrack implements OnInit {
     try {
       this.uploading = true;
 
-      const presign = await firstValueFrom(this.contentService.getPresignedUrl());
-
+      const extension = this.selectedFile.name.split('.').pop() || 'mp3';
+      const contentType = this.selectedFile.type || 'audio/mpeg';
+      const folder = 'tracks'
+      const presign = await firstValueFrom(this.contentService.getPresignedUrl(extension, contentType, folder));
       const uploadResponse = await fetch(presign.uploadUrl, {
         method: 'PUT',
         body: this.selectedFile,
         headers: {
-          'Content-Type': this.selectedFile.type || 'audio/mpeg',
+          'Content-Type': contentType,
         },
       });
 
@@ -123,7 +125,7 @@ export class UploadTrack implements OnInit {
           imageUrl: this.imageUrl.trim() || undefined,
 
           filename: this.selectedFile.name,         // naziv datoteke
-          fileType: this.selectedFile.type || 'audio/mpeg', // tip
+          fileType: contentType,                    // tip
           fileSize: this.selectedFile.size,         // veličina
           fileCreatedAt: undefined,                 // browser usually can’t reliably give true creation time
           fileLastModified: new Date(this.selectedFile.lastModified).toISOString(), // poslednja izmena
