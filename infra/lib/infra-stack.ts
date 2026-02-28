@@ -6,6 +6,7 @@ import * as apigw from "aws-cdk-lib/aws-apigateway";
 import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
+import * as iam from "aws-cdk-lib/aws-iam";
 import * as path from "path";
 
 export class InfraStack extends cdk.Stack {
@@ -17,6 +18,45 @@ export class InfraStack extends cdk.Stack {
       selfSignUpEnabled: true,
       signInAliases: { email: true },
     });
+
+    new cognito.CfnUserPoolGroup(this, "TuneVaultAdminGroup", {
+      userPoolId: userPool.userPoolId,
+      groupName: "Admin",
+      precedence: 1,
+      description: "Administrators",
+    });
+
+    new cognito.CfnUserPoolGroup(this, "TuneVaultUserGroup", {
+      userPoolId: userPool.userPoolId,
+      groupName: "User",
+      precedence: 10,
+      description: "Regular users",
+    });
+
+    const postConfirmationAssignUserGroupLambda = new nodejs.NodejsFunction(
+      this,
+      "PostConfirmationAssignUserGroupLambda",
+      {
+        runtime: lambda.Runtime.NODEJS_18_X,
+        entry: path.join(__dirname, "../lambda/auth/postConfirmation/handler.ts"),
+        handler: "handler",
+        environment: {
+          DEFAULT_GROUP_NAME: "User",
+        },
+      }
+    );
+
+    postConfirmationAssignUserGroupLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["cognito-idp:AdminAddUserToGroup"],
+        resources: ["*"],
+      })
+    );
+
+    userPool.addTrigger(
+      cognito.UserPoolOperation.POST_CONFIRMATION,
+      postConfirmationAssignUserGroupLambda
+    );
 
     //app client
     new cognito.UserPoolClient(this, "TuneVaultClient", {
@@ -32,7 +72,7 @@ export class InfraStack extends cdk.Stack {
         scopes: [
           cognito.OAuthScope.OPENID,
           cognito.OAuthScope.EMAIL,
-          cognito.OAuthScope.PHONE,
+          cognito.OAuthScope.PROFILE,
         ],
         callbackUrls: [
           "http://localhost:4200",
@@ -510,6 +550,7 @@ export class InfraStack extends cdk.Stack {
     const artistsResource = admin.addResource("artists");
     artistsResource.addMethod("POST", new apigw.LambdaIntegration(createArtistLambda), {
       authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
     });
 
     const artistIdResource = artistsResource.addResource("{artistId}");
@@ -526,7 +567,7 @@ export class InfraStack extends cdk.Stack {
     artistsTable.grantReadWriteData(updateArtistLambda);
     artistIdResource.addMethod("PUT", new apigw.LambdaIntegration(updateArtistLambda), {
       authorizer: cognitoAuthorizer,
-      // authorizationType: apigw.AuthorizationType.COGNITO,
+      authorizationType: apigw.AuthorizationType.COGNITO,
     });
 
     // delete artist
@@ -542,7 +583,7 @@ export class InfraStack extends cdk.Stack {
     artistsTable.grantReadWriteData(deleteArtistLambda);
     artistIdResource.addMethod("DELETE", new apigw.LambdaIntegration(deleteArtistLambda), {
       authorizer: cognitoAuthorizer,
-      // authorizationType: apigw.AuthorizationType.COGNITO,
+      authorizationType: apigw.AuthorizationType.COGNITO,
     });
 
   }

@@ -6,7 +6,7 @@ export const authConfig: OpenIdConfiguration = {
   postLogoutRedirectUri: window.location.origin,
 
   clientId: '17b9t6bevc4trj0acc2tg1qegn',
-  scope: 'openid email phone',
+  scope: 'openid email profile',
   responseType: 'code',
 
   silentRenew: true,

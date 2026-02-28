@@ -12,8 +12,31 @@ const headers = {
   "Access-Control-Allow-Headers": "Content-Type,Authorization",
 };
 
+function isAdmin(event: any): boolean {
+  const claims =
+    event?.requestContext?.authorizer?.claims ??
+    event?.requestContext?.authorizer?.jwt?.claims ??
+    {};
+  const raw = claims["cognito:groups"];
+  const groups = Array.isArray(raw)
+    ? raw
+    : typeof raw === "string"
+      ? raw.replace(/[\[\]]/g, "").split(",").map((g) => g.trim()).filter(Boolean)
+      : [];
+
+  return groups.includes("Admin");
+}
+
 export const handler: Handler = async (event: any) => {
   try {
+    if (!isAdmin(event)) {
+      return {
+        statusCode: 403,
+        headers,
+        body: JSON.stringify({ message: "Forbidden: Admin only" }),
+      };
+    }
+
     const body = JSON.parse(event.body || "{}");
     const name = String(body.name || "").trim();
     const biography = String(body.biography || "").trim();

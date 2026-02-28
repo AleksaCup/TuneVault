@@ -11,8 +11,30 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "OPTIONS,POST",
 };
 
+function isAdmin(event: any): boolean {
+  const claims =
+    event?.requestContext?.authorizer?.claims ??
+    event?.requestContext?.authorizer?.jwt?.claims ??
+    {};
+  const raw = claims["cognito:groups"];
+  const groups = Array.isArray(raw)
+    ? raw
+    : typeof raw === "string"
+      ? raw.replace(/[\[\]]/g, "").split(",").map((g: string) => g.trim()).filter(Boolean)
+      : [];
+  return groups.includes("Admin");
+}
+
 export const handler = async (event:any) => {
   try {
+    if (!isAdmin(event)) {
+      return {
+        statusCode: 403,
+        headers: corsHeaders,
+        body: JSON.stringify({ message: "Forbidden: Admin only" }),
+      };
+    }
+
     console.log("Event received:", JSON.stringify(event));
     const bucket = process.env.BUCKET_NAME!;
 

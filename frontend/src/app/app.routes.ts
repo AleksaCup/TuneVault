@@ -9,13 +9,16 @@ import {SingleTrack} from './components/admin/single-track/single-track';
 import {SingleArtist} from './components/admin/single-artist/single-artist';
 import {SingleAlbum} from './components/admin/single-album/single-album';
 import { Discover } from './components/discover/discover';
+import { adminGuard } from './auth/admin.guard';
+import { Register } from './components/register/register';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'home', pathMatch: 'full' },
   { path: 'home', component: Home },
   { path: 'login', component: Login },
-  { path: 'upload-track', component: UploadTrack, canActivate: [authGuard] },
-  { path: 'admin-home-dashboard', component: AdminHomeDashboard, canActivate: [authGuard] },
+  { path: 'register', component: Register },
+  { path: 'upload-track', component: UploadTrack, canActivate: [adminGuard] },
+  { path: 'admin-home-dashboard', component: AdminHomeDashboard, canActivate: [adminGuard] },
   { path: 'user-home-dashboard', component: UserHomeDashboard, canActivate: [authGuard] },
   { path: 'single-track/:id', component: SingleTrack, canActivate: [authGuard] },
   { path: 'single-artist/:id', component: SingleArtist, canActivate: [authGuard] },
@@ -23,4 +26,3 @@ export const routes: Routes = [
   { path: 'discover', component: Discover, canActivate: [authGuard] },
   { path: '**', redirectTo: 'home' },
 ];
-
