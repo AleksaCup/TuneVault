@@ -43,3 +43,18 @@ export interface Rating {
     userId: string;
     timestamp: string;
 }
+
+export type SubscriptionType = 'ARTIST' | 'GENRE';
+
+export interface Subscription {
+    userId: string;
+    subscriptionId: string;
+    contentId: string;
+    type: SubscriptionType;
+    createdAt: string;
+}
+
+export interface CreateSubscriptionDTO {
+    contentId: string;
+    type: SubscriptionType;
+}

@@ -121,5 +121,38 @@
       </div>
     </section>
 
+    <hr class="border-zinc-900 mb-20">
+
+    <section class="mb-24">
+      <h2 class="text-xs text-emerald-500 uppercase tracking-[0.4em] font-black mb-12">My Subscriptions</h2>
+
+      <div class="mb-12">
+        <h3 class="text-zinc-500 text-[10px] uppercase tracking-widest mb-6">Artists You Follow</h3>
+        <div class="flex flex-wrap gap-6">
+          <div *ngFor="let artist of subscribedArtists"
+               [routerLink]="['/single-artist', artist.artistId]"
+               class="group cursor-pointer flex flex-col items-center">
+            <div class="w-16 h-16 rounded-full overflow-hidden border border-zinc-800 group-hover:border-emerald-500/50 transition-all mb-3">
+              <img *ngIf="artist.imageUrl" [src]="artist.imageUrl" class="w-full h-full object-cover">
+              <div *ngIf="!artist.imageUrl" class="w-full h-full bg-zinc-900 flex items-center justify-center text-xl">👤</div>
+            </div>
+            <span class="text-[10px] font-bold text-zinc-400 group-hover:text-white transition-colors">{{ artist.name }}</span>
+          </div>
+          <p *ngIf="subscribedArtists.length === 0" class="text-zinc-600 text-xs italic">You haven't followed any artists yet.</p>
+        </div>
+      </div>
+
+      <div>
+        <h3 class="text-zinc-500 text-[10px] uppercase tracking-widest mb-6">Genres You Follow</h3>
+        <div class="flex flex-wrap gap-3">
+          <span *ngFor="let genre of subscribedGenres"
+                class="px-4 py-2 bg-emerald-500/5 border border-emerald-500/20 rounded-xl text-emerald-500 text-[10px] font-black uppercase tracking-widest">
+            {{ genre }}
+          </span>
+          <p *ngIf="subscribedGenres.length === 0" class="text-zinc-600 text-xs italic">No genres followed.</p>
+        </div>
+      </div>
+    </section>
+
   </div>
 </div>
