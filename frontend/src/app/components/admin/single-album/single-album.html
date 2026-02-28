@@ -5,64 +5,117 @@
       <button routerLink="/admin-home-dashboard" class="text-zinc-500 hover:text-white transition text-sm flex items-center gap-2">
         ← Back to Dashboard
       </button>
-      <div class="flex gap-3">
-        <button (click)="onEdit()" class="btn-emerald px-8 py-2 rounded-xl font-bold text-sm shadow-lg shadow-emerald-500/20">
-          Edit Track
-        </button>
+      @if (isAdmin) {
+        <div class="flex gap-3">
+          <button (click)="onEdit()" class="btn-emerald px-8 py-2 rounded-xl font-bold text-sm shadow-lg shadow-emerald-500/20">
+            Edit Album
+          </button>
 
-        <button (click)="onDelete()" class="px-6 py-2 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition text-sm">
-          Delete
-        </button>
-      </div>
+          <button (click)="onDelete()" class="px-6 py-2 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition text-sm">
+            Delete
+          </button>
+        </div>
+      }
     </div>
 
-    <div class="flex flex-col md:flex-row gap-12">
-      <div class="w-full md:w-2/5 h-fit sticky top-16">
-        <div class="card-bg p-8 rounded-[2.5rem] shadow-2xl border border-zinc-800/50">
-          <img [src]="album.imageUrl || 'assets/default-album.png'"
-               class="w-full aspect-square object-cover rounded-[1.8rem] mb-8 shadow-2xl transition-transform hover:scale-[1.02] duration-500">
+    @if (loading) {
+      <div class="p-12 border-2 border-dashed border-zinc-800 rounded-[2rem] text-center text-zinc-500 italic">
+        Loading album...
+      </div>
+    } @else {
+      <div class="flex flex-col md:flex-row gap-12">
+        <div class="w-full md:w-2/5 h-fit sticky top-16">
+          <div class="card-bg p-8 rounded-[2.5rem] shadow-2xl border border-zinc-800/50">
+            <img [src]="album.imageUrl || 'assets/default-album.png'"
+                 class="w-full aspect-square object-cover rounded-[1.8rem] mb-8 shadow-2xl transition-transform hover:scale-[1.02] duration-500">
 
-          <h1 class="text-4xl font-bold tracking-tight mb-3 leading-tight">{{album.title}}</h1>
-          <p class="text-xl text-emerald-500 font-medium mb-6">{{getArtistNames(album.artistIds)}}</p>
+            <h1 class="text-4xl font-bold tracking-tight mb-3 leading-tight">{{album.title}}</h1>
+            <p class="text-xl text-emerald-500 font-medium mb-2">{{getArtistNames(album.artistIds)}}</p>
+            <p class="text-sm text-zinc-500 mb-6">Release: {{ album.releaseDate || 'Unknown' }}</p>
 
-          <div class="flex flex-wrap gap-2 pt-4 border-t border-zinc-800">
-            @for (genre of album.genreIds; track genre) {
-              <span class="text-[10px] uppercase tracking-widest bg-zinc-900 text-zinc-400 px-3 py-1 rounded-full border border-zinc-800">
-                 {{genre}}
-               </span>
+            <div class="flex flex-wrap gap-2 pt-4 border-t border-zinc-800">
+              @for (genre of album.genreIds; track genre) {
+                <span class="text-[10px] uppercase tracking-widest bg-zinc-900 text-zinc-400 px-3 py-1 rounded-full border border-zinc-800">
+                  {{genre}}
+                </span>
+              } @empty {
+                <span class="text-xs text-zinc-500">No genres assigned.</span>
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="w-full md:w-3/5">
+          <h2 class="text-xs text-zinc-500 uppercase tracking-[0.4em] font-black mb-8">Tracklist</h2>
+
+          <div class="space-y-4 mb-10">
+            @for (track of albumTracks; track track.trackId; let i = $index) {
+              <div class="card-bg p-5 rounded-[1.5rem] flex justify-between items-center group hover:bg-zinc-800/40 transition-all border border-transparent hover:border-zinc-700/30">
+                <div class="flex items-center gap-6">
+                  <span class="text-zinc-600 font-mono text-sm w-4">{{i + 1}}</span>
+                  <div>
+                    <h4 class="font-bold text-lg group-hover:text-emerald-400 transition-colors">{{track.title}}</h4>
+                    <p class="text-xs text-zinc-500 font-light mt-0.5 italic">{{ getArtistNames(track.artistIds) }}</p>
+                  </div>
+                </div>
+                <button [routerLink]="['/single-track', track.trackId]" class="w-10 h-10 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center hover:bg-emerald-500 hover:text-black transition-all">
+                  ▶
+                </button>
+              </div>
+            } @empty {
+              <div class="p-12 border-2 border-dashed border-zinc-800 rounded-[2rem] text-center text-zinc-600 italic">
+                No tracks added to this album yet.
+              </div>
             }
           </div>
         </div>
       </div>
+    }
 
-      <div class="w-full md:w-3/5">
-        <h2 class="text-xs text-zinc-500 uppercase tracking-[0.4em] font-black mb-8">Tracklist</h2>
+    @if (isEditing) {
+      <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" (click)="cancelEdit()"></div>
 
-        <div class="space-y-4 mb-10">
-          @for (track of albumTracks; track track.trackId; let i = $index) {
-            <div class="card-bg p-5 rounded-[1.5rem] flex justify-between items-center group hover:bg-zinc-800/40 transition-all border border-transparent hover:border-zinc-700/30">
-              <div class="flex items-center gap-6">
-                <span class="text-zinc-600 font-mono text-sm w-4">{{i + 1}}</span>
-                <div>
-                  <h4 class="font-bold text-lg group-hover:text-emerald-400 transition-colors">{{track.title}}</h4>
-                  <p class="text-xs text-zinc-500 font-light mt-0.5 italic">Artist ID: {{track.artistIds?.[0]}}</p>
-                </div>
-              </div>
-              <button class="w-10 h-10 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center hover:bg-emerald-500 hover:text-black transition-all">
-                ▶
-              </button>
-            </div>
-          } @empty {
-            <div class="p-12 border-2 border-dashed border-zinc-800 rounded-[2rem] text-center text-zinc-600 italic">
-              No tracks added to this album yet.
-            </div>
+        <div class="relative w-full max-w-2xl rounded-2xl border border-zinc-700 bg-zinc-900 p-6">
+          <button class="absolute top-3 right-4 text-zinc-400 hover:text-white text-xl" (click)="cancelEdit()">×</button>
+
+          <h2 class="text-xl font-bold mb-4">Edit Album</h2>
+
+          <label class="block text-xs text-zinc-400 mb-1">Title</label>
+          <input [(ngModel)]="editForm.title" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-3" />
+
+          <label class="block text-xs text-zinc-400 mb-1">Artist IDs (comma)</label>
+          <input [(ngModel)]="editForm.artistIdsRaw" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-3" />
+
+          <label class="block text-xs text-zinc-400 mb-1">Genres (comma)</label>
+          <input [(ngModel)]="editForm.genreIdsRaw" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-3" />
+
+          <label class="block text-xs text-zinc-400 mb-1">Release date</label>
+          <input type="date" [(ngModel)]="editForm.releaseDate" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-3" />
+
+          <label class="block text-xs text-zinc-400 mb-1">Image URL</label>
+          <input [(ngModel)]="editForm.imageUrl" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-3" />
+
+          <label class="block text-xs text-zinc-400 mb-1">Upload new cover (optional)</label>
+          <div class="flex items-center gap-3 mb-4">
+            <input #albumCoverInput type="file" accept="image/*" class="hidden" (change)="onFileSelected($event)">
+            <button type="button" class="px-3 py-2 rounded-lg border border-zinc-600" (click)="albumCoverInput.click()">Choose file</button>
+            <span class="text-xs text-zinc-400">{{ selectedFile?.name || 'No file selected' }}</span>
+          </div>
+
+          @if (imagePreview) {
+            <img [src]="imagePreview" class="w-20 h-20 rounded-lg object-cover mb-4">
           }
-        </div>
 
-        <button class="w-full py-5 rounded-[1.8rem] border-2 border-dashed border-zinc-800 text-zinc-500 hover:border-emerald-500/50 hover:text-emerald-400 hover:bg-emerald-500/5 transition-all font-bold text-sm uppercase tracking-widest">
-          + Add new track to album
-        </button>
+          <div class="flex gap-2">
+            <button (click)="saveEdit()" [disabled]="saving" class="btn-emerald px-4 py-2 rounded-lg">
+              {{ saving ? 'Saving...' : 'Save' }}
+            </button>
+            <button (click)="cancelEdit()" class="px-4 py-2 rounded-lg border border-zinc-600">Cancel</button>
+          </div>
+        </div>
       </div>
-    </div>
+    }
+
   </div>
 </div>

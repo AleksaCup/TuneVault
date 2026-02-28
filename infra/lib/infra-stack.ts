@@ -455,6 +455,24 @@ export class InfraStack extends cdk.Stack {
       },
     });
 
+    const getTracksByAlbumLambda = new nodejs.NodejsFunction(this, "GetTracksByAlbumLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/content/get/getTracksByAlbum/handler.ts"),
+      handler: "handler",
+      environment: {
+        TRACKS_TABLE: tracksTable.tableName,
+      },
+    });
+
+    const getSingleAlbumLambda = new nodejs.NodejsFunction(this, "GetSingleAlbumLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/albums/getOne/handler.ts"),
+      handler: "handler",
+      environment: {
+        ALBUMS_TABLE: albumsTable.tableName,
+      },
+    });
+
 
 
     const getArtistsLambda = new nodejs.NodejsFunction(this, "GetArtistsLambda", {
@@ -535,6 +553,34 @@ export class InfraStack extends cdk.Stack {
       },
     });
 
+    const createAlbumLambda = new nodejs.NodejsFunction(this, "CreateAlbumLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/albums/create/handler.ts"),
+      handler: "handler",
+      environment: {
+        ALBUMS_TABLE: albumsTable.tableName,
+      },
+    });
+
+    const updateAlbumLambda = new nodejs.NodejsFunction(this, "UpdateAlbumLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/albums/update/handler.ts"),
+      handler: "handler",
+      environment: {
+        ALBUMS_TABLE: albumsTable.tableName,
+      },
+    });
+
+    const deleteAlbumLambda = new nodejs.NodejsFunction(this, "DeleteAlbumLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/albums/delete/handler.ts"),
+      handler: "handler",
+      environment: {
+        ALBUMS_TABLE: albumsTable.tableName,
+        TRACKS_TABLE: tracksTable.tableName,
+      },
+    });
+
 
 
     // IAM permissions
@@ -543,6 +589,7 @@ export class InfraStack extends cdk.Stack {
 
     contentTable.grantReadData(getContentLambda);
     albumsTable.grantReadData(getAlbumsLambda);
+    albumsTable.grantReadData(getSingleAlbumLambda);
 
     genresTable.grantReadData(discoverGenresLambda);
     genresTable.grantReadData(discoverArtistsByGenreLambda);
@@ -553,6 +600,7 @@ export class InfraStack extends cdk.Stack {
     tracksTable.grantWriteData(completeLambda);
 
     tracksTable.grantReadData(getTracksLambda);
+    tracksTable.grantReadData(getTracksByAlbumLambda);
 
     contentTable.grantReadData(getStreamLambda);
     contentBucket.grantRead(getStreamLambda);
@@ -564,6 +612,10 @@ export class InfraStack extends cdk.Stack {
     tracksTable.grantReadWriteData(deleteTrackLambda);
     contentTable.grantReadWriteData(deleteTrackLambda);
     contentBucket.grantDelete(deleteTrackLambda);
+    albumsTable.grantWriteData(createAlbumLambda);
+    albumsTable.grantReadWriteData(updateAlbumLambda);
+    albumsTable.grantReadWriteData(deleteAlbumLambda);
+    tracksTable.grantReadWriteData(deleteAlbumLambda);
     subscriptionsTable.grantReadData(notificationsFanoutLambda);
     newContentTopic.grantPublish(completeLambda);
     emailNotificationsTopic.grantPublish(notificationsFanoutLambda);
@@ -683,6 +735,22 @@ export class InfraStack extends cdk.Stack {
       authorizationType: apigw.AuthorizationType.COGNITO,
     });
 
+    // update/delete albums
+    const adminAlbums = admin.addResource("albums");
+    adminAlbums.addMethod("POST", new apigw.LambdaIntegration(createAlbumLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+    const adminAlbumById = adminAlbums.addResource("{id}");
+    adminAlbumById.addMethod("PUT", new apigw.LambdaIntegration(updateAlbumLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+    adminAlbumById.addMethod("DELETE", new apigw.LambdaIntegration(deleteAlbumLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
     const subscriptions = api.root.addResource("subscriptions");
     subscriptions.addMethod("POST", new apigw.LambdaIntegration(subscribeLambda), {
       authorizer: cognitoAuthorizer,
@@ -724,6 +792,12 @@ export class InfraStack extends cdk.Stack {
 
 
     const albumsRoot = api.root.addResource("albums");
+    const albumById = albumsRoot.addResource("{albumId}");
+    albumById.addMethod("GET", new apigw.LambdaIntegration(getSingleAlbumLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
     const albumsArtists = albumsRoot.addResource("artists");
     const albumsByArtistId = albumsArtists.addResource("{artistId}");
     albumsByArtistId.addMethod("GET", new apigw.LambdaIntegration(getAlbumsByArtistLambda), {
@@ -732,6 +806,13 @@ export class InfraStack extends cdk.Stack {
     });
 
     const tracksRoot = api.root.addResource("tracks");
+    const tracksAlbums = tracksRoot.addResource("albums");
+    const tracksByAlbumId = tracksAlbums.addResource("{albumId}");
+    tracksByAlbumId.addMethod("GET", new apigw.LambdaIntegration(getTracksByAlbumLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
     const tracksArtists = tracksRoot.addResource("artists");
     const tracksByArtistId = tracksArtists.addResource("{artistId}");
     tracksByArtistId.addMethod("GET", new apigw.LambdaIntegration(getTracksByArtistLambda), {
@@ -766,9 +847,11 @@ export class InfraStack extends cdk.Stack {
       handler: "handler",
       environment: {
         ARTISTS_TABLE: artistsTable.tableName,
+        GENRES_TABLE: genresTable.tableName,
       },
     });
     artistsTable.grantReadWriteData(updateArtistLambda);
+    genresTable.grantReadWriteData(updateArtistLambda);
     artistIdResource.addMethod("PUT", new apigw.LambdaIntegration(updateArtistLambda), {
       authorizer: cognitoAuthorizer,
       authorizationType: apigw.AuthorizationType.COGNITO,
@@ -782,9 +865,11 @@ export class InfraStack extends cdk.Stack {
       handler: "handler",
       environment: {
         ARTISTS_TABLE: artistsTable.tableName,
+        GENRES_TABLE: genresTable.tableName,
       },
     });
     artistsTable.grantReadWriteData(deleteArtistLambda);
+    genresTable.grantReadWriteData(deleteArtistLambda);
     artistIdResource.addMethod("DELETE", new apigw.LambdaIntegration(deleteArtistLambda), {
       authorizer: cognitoAuthorizer,
       authorizationType: apigw.AuthorizationType.COGNITO,

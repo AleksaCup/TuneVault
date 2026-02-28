@@ -202,7 +202,86 @@
             </div>
           </form>
         }
-        @if (currentStep !== 1 && !(currentStep === 2 && selectedType === 'artist')) {
+
+        @if (currentStep === 3 && selectedType === 'album') {
+          <div class="mb-8 flex items-center gap-4">
+            <button type="button" (click)="currentStep = 1" class="text-zinc-400 hover:text-black">← Back</button>
+            <h2 class="text-2xl font-bold text-black">New Album</h2>
+          </div>
+
+          <form (ngSubmit)="onSubmitAlbum()" #albumFormRef="ngForm">
+            <div>
+              <label class="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Album title</label>
+              <input type="text" name="title" [(ngModel)]="albumForm.title" required
+                     class="w-full px-6 py-4 rounded-2xl bg-zinc-50 border-none focus:ring-2 focus:ring-emerald-500 text-black">
+            </div>
+
+            <div class="mt-4">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Artists</label>
+              <div class="max-h-40 overflow-auto rounded-2xl bg-zinc-50 p-4 border border-zinc-200">
+                @for (artist of artists; track artist.artistId) {
+                  <label class="flex items-center gap-3 py-1 text-sm text-black">
+                    <input
+                      type="checkbox"
+                      [checked]="isAlbumArtistSelected(artist.artistId)"
+                      (change)="onAlbumArtistCheckboxChange(artist.artistId, $any($event.target).checked)"
+                    >
+                    <span>{{ artist.name }}</span>
+                  </label>
+                } @empty {
+                  <p class="text-sm text-zinc-500 italic">No artists available. Create artist first.</p>
+                }
+              </div>
+            </div>
+
+            <div class="mt-4">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Genres (comma separated)</label>
+              <input type="text" name="albumGenres" [(ngModel)]="albumForm.genresRaw"
+                     class="w-full px-6 py-4 rounded-2xl bg-zinc-50 border-none focus:ring-2 focus:ring-emerald-500 text-black placeholder:text-zinc-300">
+            </div>
+
+            <div class="mt-4">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Release date</label>
+              <input type="date" name="releaseDate" [(ngModel)]="albumForm.releaseDate"
+                     class="w-full px-6 py-4 rounded-2xl bg-zinc-50 border-none focus:ring-2 focus:ring-emerald-500 text-black">
+            </div>
+
+            <div class="mt-4">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">
+                Album Cover (Optional)
+              </label>
+
+              <div class="flex items-center gap-4">
+                <input type="file" #albumFileInput (change)="onFileSelected($event)" accept="image/*" class="hidden">
+
+                <button type="button" (click)="albumFileInput.click()"
+                        class="w-20 h-20 rounded-2xl bg-zinc-50 border-2 border-dashed border-zinc-200 flex items-center justify-center text-zinc-400 hover:border-emerald-500 hover:text-emerald-500 transition overflow-hidden">
+                  @if (imagePreview) {
+                    <img [src]="imagePreview" class="w-full h-full object-cover">
+                  } @else {
+                    <span class="text-2xl">+</span>
+                  }
+                </button>
+
+                <div class="flex flex-col">
+                  <span class="text-xs font-bold text-black">{{ selectedFile ? selectedFile.name : 'No file selected' }}</span>
+                  @if (selectedFile) {
+                    <button type="button" (click)="removeFile()" class="text-[10px] text-red-500 font-bold uppercase mt-1">Remove</button>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <div class="pt-6">
+              <button type="submit" [disabled]="loading || !albumFormRef.valid || selectedAlbumArtistIds.length === 0"
+                      class="btn-emerald w-full py-5 rounded-2xl font-bold uppercase tracking-widest shadow-xl shadow-emerald-500/30 disabled:opacity-50">
+                {{ loading ? 'Saving...' : 'Create Album' }}
+              </button>
+            </div>
+          </form>
+        }
+
+        @if (currentStep !== 1 && !(currentStep === 2 && selectedType === 'artist') && !(currentStep === 3 && selectedType === 'album')) {
           <p class="text-black">Unexpected dialog state. Returning to step 1...</p>
         }
 

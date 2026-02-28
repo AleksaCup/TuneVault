@@ -21,6 +21,7 @@ export type AlbumDto = {
   title: string;
   artistIds: string[];
   genreIds?: string[];
+  releaseDate?: string;
   imageUrl?: string;
   createdAt?: string;
 };
@@ -108,8 +109,26 @@ export class ContentService {
     return this.http.get<AlbumDto[]>(`${this.baseUrl}/albums/artists/${artistId}`);
   }
 
+  getAlbumById(id: string): Observable<{ item: AlbumDto }> {
+    return this.http.get<{ item: AlbumDto }>(`${this.baseUrl}/albums/${id}`);
+  }
+
+  getTracksByAlbum(albumId: string): Observable<TrackDto[]> {
+    return this.http.get<TrackDto[]>(`${this.baseUrl}/tracks/albums/${albumId}`);
+  }
+
   getTracksByArtist(artistId: string): Observable<TrackDto[]> {
     return this.http.get<TrackDto[]>(`${this.baseUrl}/tracks/artists/${artistId}`);
+  }
+
+  createAlbum(payload: {
+    title: string;
+    artistIds: string[];
+    genreIds?: string[];
+    releaseDate?: string;
+    imageUrl?: string;
+  }): Observable<{ success: boolean; albumId: string }> {
+    return this.http.post<{ success: boolean; albumId: string }>(`${this.baseUrl}/admin/albums`, payload);
   }
 
   // 1.6 update

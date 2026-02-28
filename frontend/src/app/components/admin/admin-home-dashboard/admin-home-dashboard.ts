@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ArtistService } from '../../../services/artists.service';
 import { ContentService } from '../../../services/content.service';
 import { FormsModule } from '@angular/forms';
-import {finalize, firstValueFrom} from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 
 @Component({
   selector: 'app-admin-home-dashboard',
@@ -39,6 +39,15 @@ export class AdminHomeDashboard implements OnInit {
     genresRaw: '',
     imageUrl: ''
   };
+
+  albumForm = {
+    title: '',
+    genresRaw: '',
+    releaseDate: '',
+    imageUrl: '',
+  };
+
+  selectedAlbumArtistIds: string[] = [];
 
 
   loading = false;
@@ -177,28 +186,29 @@ getArtistNames(artistIds: unknown) {
   }
 
   closeDialog() {
-    this.isDialogOpen = false;
-    this.currentStep = 1;
-    this.selectedType = null;
+    this.closeAndResetForm();
   }
 
   selectType(type: 'artist' | 'track' | 'album') {
     this.selectedType = type;
+    this.selectedFile = null;
+    this.imagePreview = null;
 
     if (type === 'artist') {
       this.currentStep = 2;
       return;
     }
 
-      if (type === 'track') {
-        this.closeDialog();
-        this.router.navigate(['/upload-track']);
-        return;
-      }
+    if (type === 'track') {
+      this.closeDialog();
+      this.router.navigate(['/upload-track']);
+      return;
+    }
 
-    this.currentStep = 1;
-    this.selectedType = null;
-    alert(`${type} form not implemented yet`);
+    if (type === 'album') {
+      this.currentStep = 3;
+      return;
+    }
   }
 
   async onSubmitArtist() {
@@ -264,11 +274,18 @@ getArtistNames(artistIds: unknown) {
     this.selectedType = null;
     this.selectedFile = null;
     this.imagePreview = null;
+    this.selectedAlbumArtistIds = [];
     this.artistForm = {
       name: '',
       biography: '',
       genresRaw: '',
       imageUrl: ''
+    };
+    this.albumForm = {
+      title: '',
+      genresRaw: '',
+      releaseDate: '',
+      imageUrl: '',
     };
   }
 
@@ -285,6 +302,76 @@ getArtistNames(artistIds: unknown) {
   removeFile() {
     this.selectedFile = null;
     this.imagePreview = null;
+  }
+
+  onAlbumArtistCheckboxChange(artistId: string, checked: boolean) {
+    if (checked) {
+      if (!this.selectedAlbumArtistIds.includes(artistId)) {
+        this.selectedAlbumArtistIds = [...this.selectedAlbumArtistIds, artistId];
+      }
+      return;
+    }
+
+    this.selectedAlbumArtistIds = this.selectedAlbumArtistIds.filter((id) => id !== artistId);
+  }
+
+  isAlbumArtistSelected(artistId: string): boolean {
+    return this.selectedAlbumArtistIds.includes(artistId);
+  }
+
+  async onSubmitAlbum() {
+    if (!this.albumForm.title.trim() || this.selectedAlbumArtistIds.length === 0) {
+      return;
+    }
+
+    this.loading = true;
+    let finalImageUrl = this.albumForm.imageUrl.trim();
+
+    try {
+      if (this.selectedFile) {
+        const ext = this.selectedFile.name.split('.').pop() || 'jpg';
+        const type = this.selectedFile.type || 'image/jpeg';
+        const folder = 'images/albums';
+
+        const presign = await firstValueFrom(this.contentService.getPresignedUrl(ext, type, folder));
+        const uploadResponse = await fetch(presign.uploadUrl, {
+          method: 'PUT',
+          body: this.selectedFile,
+          headers: {
+            'Content-Type': type,
+          },
+        });
+
+        if (!uploadResponse.ok) throw new Error('S3 album image upload failed');
+        finalImageUrl = presign.uploadUrl.split('?')[0];
+      }
+
+      const genreIds = this.albumForm.genresRaw
+        .split(',')
+        .map((g) => g.trim())
+        .filter((g) => g !== '');
+
+      await firstValueFrom(
+        this.contentService.createAlbum({
+          title: this.albumForm.title.trim(),
+          artistIds: this.selectedAlbumArtistIds,
+          genreIds,
+          releaseDate: this.albumForm.releaseDate || undefined,
+          imageUrl: finalImageUrl || undefined,
+        })
+      );
+
+      alert('Album created successfully!');
+      this.closeAndResetForm();
+      this.loadAlbums();
+      this.cdr.detectChanges();
+    } catch (error) {
+      console.error('Album creation failed:', error);
+      alert('Failed to create album.');
+    } finally {
+      this.loading = false;
+      this.cdr.detectChanges();
+    }
   }
 
 }
