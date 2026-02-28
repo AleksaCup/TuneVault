@@ -100,7 +100,14 @@
           *ngFor="let artist of pagedArtists; let i = index"
           class="card-bg p-6 rounded-[2rem] text-center border border-zinc-900 transition-all duration-300 hover:border-zinc-700 hover:bg-zinc-800/20 group"
         >
-          <div class="w-24 h-24 bg-zinc-900 rounded-full mx-auto mb-6 flex items-center justify-center text-4xl shadow-inner">👤</div>
+          <div class="w-24 h-24 bg-zinc-900 rounded-full mx-auto mb-6 flex items-center justify-center overflow-hidden shadow-inner">
+            <ng-container *ngIf="artist.imageUrl; else noImage">
+              <img [src]="artist.imageUrl" class="w-full h-full object-cover" />
+            </ng-container>
+            <ng-template #noImage>
+              <span class="text-4xl">👤</span>
+            </ng-template>
+          </div>g
           <h3 class="font-bold text-sm mb-6 truncate px-1">{{ artist.name }}</h3>
           <button
             [routerLink]="['/single-artist', artist.artistId]"

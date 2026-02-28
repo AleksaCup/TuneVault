@@ -37,11 +37,6 @@ export class UserHomeDashboard implements OnInit {
     this.loadArtistsMap();
     this.loadTracks();
     this.loadAlbums();
-
-    this.artists = Array(15).fill(null).map((_, i) => ({
-      artistId: `ar${i}`,
-      name: `Artist ${i + 1}`,
-    }));
   }
 
   private normalizeArtistIds(value: unknown): string[] {
@@ -141,14 +136,32 @@ export class UserHomeDashboard implements OnInit {
   private loadArtistsMap() {
     this.artistService.getArtists().subscribe({
       next: (res: any) => {
-        const items = Array.isArray(res?.items) ? res.items : [];
+        const items = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
+
         this.artistNameById = {};
+        this.artists = [];
+
         for (const a of items) {
-          this.artistNameById[String(a.artistId)] = String(a.name ?? 'Unknown artist');
+          const id = String(a.artistId);
+          const name = String(a.name ?? 'Unknown artist');
+          const imageUrl = a.imageUrl;
+
+          this.artistNameById[id] = name;
+
+          this.artists.push({
+            artistId: id,
+            name: name,
+            imageUrl: imageUrl
+          });
         }
+
         this.cdr.detectChanges();
       },
-      error: (err) => console.error('Failed to load artist map', err),
+      error: (err) => {
+        console.error('Failed to load artist map', err);
+        this.artists = [];
+        this.cdr.detectChanges();
+      },
     });
   }
 
