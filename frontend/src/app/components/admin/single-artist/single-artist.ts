@@ -31,7 +31,8 @@
     editData: UpdateArtistDTO = {
       name: '',
       biography: '',
-      genres: []
+      genres: [],
+      imageUrl: '',
     };
 
     selectedFile: File | null = null;
@@ -134,7 +135,8 @@
       this.editData = {
         name: this.artist.name,
         biography: this.artist.biography,
-        genres: [...(this.artist.genres || [])]
+        genres: [...(this.artist.genres || [])],
+        imageUrl: this.artist.imageUrl ?? ''
       };
 
       this.genresInput = this.editData.genres.join(', ');
@@ -189,7 +191,7 @@
           name: this.editData.name,
           biography: this.editData.biography,
           genres: finalGenres,
-          imageUrl: finalImageUrl
+          imageUrl: finalImageUrl ?? ''
         };
 
         this.artistService.updateArtist(this.artist.artistId, payload)
@@ -223,7 +225,7 @@
       this.loading = false;
       this.selectedFile = null;
       this.imagePreview = null;
-      this.editData = { name: '', biography: '', genres: [] };
+      this.editData = { name: '', biography: '', genres: [] , imageUrl: ''};
       this.genresInput = '';
       this.cdr.detectChanges();
     }

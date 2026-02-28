@@ -46,9 +46,9 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
         }
 
         const body = JSON.parse(event.body || '{}');
-        const { name, biography, genres } = body;
+        const { name, biography, genres, imageUrl } = body;
 
-        if (!name || !biography || !genres) {
+        if (!name || !biography || !genres ) {
             return {
                 statusCode: 400,
                 headers,
@@ -70,17 +70,17 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
         await ddb.send(new UpdateCommand({
             TableName: process.env.ARTISTS_TABLE!,
             Key: { artistId },
-            UpdateExpression: "set #n = :n, biography = :b, genres = :g",
+            UpdateExpression: "set #n = :n, biography = :b, genres = :g, imageUrl = :i",
             ExpressionAttributeNames: {
                 "#n": "name"
             },
             ExpressionAttributeValues: {
                 ":n": name,
                 ":b": biography,
-                ":g": genres
+                ":g": genres,
+                ":i": imageUrl ?? null
             }
-        })
-        );
+        }));
 
 
         return { statusCode: 200, headers, body: JSON.stringify({ success: true }) };

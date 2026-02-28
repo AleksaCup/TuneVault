@@ -7,6 +7,7 @@ export interface UpdateArtistDTO {
   name: string;
   biography: string;
   genres: string[];
+  imageUrl: string;
 }
 
 @Injectable({ providedIn: 'root' })
