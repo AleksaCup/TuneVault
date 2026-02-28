@@ -139,7 +139,9 @@ export class InfraStack extends cdk.Stack {
     //s3
     const contentBucket = new s3.Bucket(this, "TuneVaultContentBucket", {
       bucketName: `tunevault-content-${this.account}-${this.region}`,
-      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      publicReadAccess: true,
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ACLS_ONLY,
+      // blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,   //da li treba da bude blocked?
       removalPolicy: cdk.RemovalPolicy.DESTROY,
       autoDeleteObjects: true,
       cors: [

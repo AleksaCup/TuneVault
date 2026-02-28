@@ -53,7 +53,7 @@
       this.artistService.getArtist(id).subscribe({
         next: (data: Artist) => {
           this.artist = data;
-
+          console.log(this.artist.imageUrl)
           this.cdr.detectChanges();
         },
         error: (err) => {

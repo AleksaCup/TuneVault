@@ -242,6 +242,8 @@ getArtistNames(artistIds: unknown) {
         imageUrl: finalImageUrl || undefined
       };
 
+      console.log(payload);
+
       await firstValueFrom(this.artistService.createArtist(payload));
 
       alert('Artist created successfully!');
