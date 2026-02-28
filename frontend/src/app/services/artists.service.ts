@@ -38,11 +38,4 @@ export class ArtistService {
   updateArtist(artistId: string, artistData: UpdateArtistDTO) {
     return this.http.put<Artist>(`${this.apiUrl}/admin/artists/${artistId}`, artistData);
   }
-
-  toggleSubscription(contentId: string, type: string) : Observable<any>{
-    return this.http.post(`${this.apiUrl}/subscriptions`, {
-      contentId: contentId,
-      type: type.toUpperCase()
-    });
-  }
 }

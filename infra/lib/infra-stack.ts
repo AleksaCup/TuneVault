@@ -204,15 +204,27 @@ export class InfraStack extends cdk.Stack {
 
     const subscribeLambda = new nodejs.NodejsFunction(this, 'SubscribeLambda', {
       runtime: lambda.Runtime.NODEJS_18_X,
-      entry: path.join(__dirname, '../lambda/subscribe/handler.ts'),
+      entry: path.join(__dirname, '../lambda/subscribe/update/handler.ts'),
       handler: 'handler',
       environment: {
         SUBSCRIPTIONS_TABLE: subscriptionsTable.tableName,
       },
     });
 
-// Dozvola Lambdi da pristupi tabeli
+
     subscriptionsTable.grantReadWriteData(subscribeLambda);
+
+    const getSubscriptionsLambda = new nodejs.NodejsFunction(this, 'GetSubscriptionsLambda', {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, '../lambda/subscribe/getByUser/handler.ts'),
+      handler: 'handler',
+      environment: {
+        SUBSCRIPTIONS_TABLE: subscriptionsTable.tableName,
+      },
+    });
+
+
+    subscriptionsTable.grantReadData(getSubscriptionsLambda);
 
     const presignLambda = new nodejs.NodejsFunction(this, "PresignUploadLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,

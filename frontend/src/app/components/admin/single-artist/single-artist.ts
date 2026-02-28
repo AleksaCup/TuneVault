@@ -6,6 +6,7 @@
   import {ContentService} from '../../../services/content.service';
   import {FormsModule} from '@angular/forms';
   import {finalize, firstValueFrom} from 'rxjs';
+  import {SubscriptionService} from '../../../services/subscriptions.service';
 
   @Component({
     selector: 'app-single-artist',
@@ -47,7 +48,7 @@
     subscribingGenreName: string | null = null;
 
 
-    constructor(private route: ActivatedRoute,    private cdr: ChangeDetectorRef, private router: Router, private artistService: ArtistService, private contentService: ContentService) {}
+    constructor(private route: ActivatedRoute,    private cdr: ChangeDetectorRef, private router: Router, private artistService: ArtistService, private subscriptionService: SubscriptionService, private contentService: ContentService) {}
 
     ngOnInit() {
       this.route.paramMap.subscribe(params => {
@@ -264,7 +265,7 @@
       if (!this.artist?.artistId) return;
       this.subscribingArtist = true;
 
-      this.artistService.toggleSubscription(this.artist.artistId, 'ARTIST').subscribe({
+      this.subscriptionService.toggleSubscription(this.artist.artistId, 'ARTIST').subscribe({
         next: (res: any) => {
           this.isSubscribed = res.subscribed;
           this.subscribingArtist = false;
@@ -277,7 +278,7 @@
     toggleGenreSubscribe(genre: string) {
       this.subscribingGenreName = genre;
 
-      this.artistService.toggleSubscription(genre, 'GENRE').subscribe({
+      this.subscriptionService.toggleSubscription(genre, 'GENRE').subscribe({
         next: (res: any) => {
           if (res.subscribed) {
             this.subscribedGenres.add(genre);
