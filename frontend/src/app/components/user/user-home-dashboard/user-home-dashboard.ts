@@ -3,6 +3,7 @@ import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ContentService } from '../../../services/content.service';
 import { ArtistService } from '../../../services/artists.service';
+import {SubscriptionService} from '../../../services/subscriptions.service';
 
 type TrackCard = { trackId: string; title: string; artistIds: string[]; imageUrl?: string };
 type AlbumCard = { albumId: string; title: string; artistIds: string[]; imageUrl?: string };
@@ -27,9 +28,13 @@ export class UserHomeDashboard implements OnInit {
   artistPage = 1;
   pageSize = 10;
 
+  subscribedArtists: ArtistCard[] = [];
+  subscribedGenres: string[] = [];
+
   constructor(
     private contentService: ContentService,
     private artistService: ArtistService,
+    private subscriptionService: SubscriptionService,
     private cdr: ChangeDetectorRef
   ) {}
 
@@ -165,4 +170,23 @@ export class UserHomeDashboard implements OnInit {
     });
   }
 
+  private loadSubscriptions() {
+    this.subscriptionService.getUsersSubscriptions().subscribe({
+      next: (res: any) => {
+        const items = res.items || [];
+
+        this.subscribedGenres = items
+          .filter((s: any) => s.subscriptionId.startsWith('GENRE#'))
+          .map((s: any) => s.subscriptionId.split('#')[1]);
+
+        const subArtistIds = items
+          .filter((s: any) => s.subscriptionId.startsWith('ARTIST#'))
+          .map((s: any) => s.subscriptionId.split('#')[1]);
+
+        this.subscribedArtists = this.artists.filter(a => subArtistIds.includes(a.artistId));
+
+        this.cdr.detectChanges();
+      }
+    });
+  }
 }

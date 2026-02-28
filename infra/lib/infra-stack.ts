@@ -8,6 +8,7 @@ import * as s3 from "aws-cdk-lib/aws-s3";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as path from "path";
+import {RemovalPolicy} from "aws-cdk-lib";
 
 export class InfraStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -59,7 +60,7 @@ export class InfraStack extends cdk.Stack {
     );
 
     //app client
-    new cognito.UserPoolClient(this, "TuneVaultClient", {
+    const userPoolClient = new cognito.UserPoolClient(this, "TuneVaultClient", {
       userPool,
       generateSecret: false, // SPA
       authFlows: {
@@ -143,6 +144,62 @@ export class InfraStack extends cdk.Stack {
       handler: "handler",
     });
 
+    const signUpLambda = new nodejs.NodejsFunction(this, "SignUpLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/auth/signup/handler.ts"),
+      handler: "handler",
+      environment: {
+        COGNITO_CLIENT_ID: userPoolClient.userPoolClientId,
+        USER_POOL_ID: userPool.userPoolId,
+      },
+    });
+
+    const checkAvailabilityLambda = new nodejs.NodejsFunction(this, "CheckAvailabilityLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/auth/availability/handler.ts"),
+      handler: "handler",
+      environment: {
+        USER_POOL_ID: userPool.userPoolId,
+      },
+    });
+
+    const confirmSignUpLambda = new nodejs.NodejsFunction(this, "ConfirmSignUpLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/auth/confirm/handler.ts"),
+      handler: "handler",
+      environment: {
+        COGNITO_CLIENT_ID: userPoolClient.userPoolClientId,
+      },
+    });
+
+    signUpLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["cognito-idp:SignUp"],
+        resources: ["*"],
+      })
+    );
+
+    signUpLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["cognito-idp:ListUsers"],
+        resources: [userPool.userPoolArn],
+      })
+    );
+
+    checkAvailabilityLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["cognito-idp:ListUsers"],
+        resources: [userPool.userPoolArn],
+      })
+    );
+
+    confirmSignUpLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["cognito-idp:ConfirmSignUp"],
+        resources: ["*"],
+      })
+    );
+
     // Feed
     const feedLambda = new nodejs.NodejsFunction(this, "FeedLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
@@ -160,6 +217,14 @@ export class InfraStack extends cdk.Stack {
     // public
     const health = api.root.addResource("health");
     health.addMethod("GET", new apigw.LambdaIntegration(healthLambda));
+
+    const auth = api.root.addResource("auth");
+    const signUp = auth.addResource("signup");
+    const confirmSignUp = auth.addResource("confirm");
+    const availability = auth.addResource("availability");
+    signUp.addMethod("POST", new apigw.LambdaIntegration(signUpLambda));
+    confirmSignUp.addMethod("POST", new apigw.LambdaIntegration(confirmSignUpLambda));
+    availability.addMethod("POST", new apigw.LambdaIntegration(checkAvailabilityLambda));
 
     // private
     const feed = api.root.addResource("feed");
@@ -227,6 +292,43 @@ export class InfraStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
+    const subscriptionsTable = new dynamodb.Table(this, 'SubscriptionsTable', {
+      partitionKey: { name: 'userId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'subscriptionId', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+
+    //za pronalazenje svih korisnika koji prate neki content
+    subscriptionsTable.addGlobalSecondaryIndex({
+      indexName: 'ContentIndex',
+      partitionKey: { name: 'subscriptionId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'userId', type: dynamodb.AttributeType.STRING },
+    });
+
+    const subscribeLambda = new nodejs.NodejsFunction(this, 'SubscribeLambda', {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, '../lambda/subscribe/update/handler.ts'),
+      handler: 'handler',
+      environment: {
+        SUBSCRIPTIONS_TABLE: subscriptionsTable.tableName,
+      },
+    });
+
+
+    subscriptionsTable.grantReadWriteData(subscribeLambda);
+
+    const getSubscriptionsLambda = new nodejs.NodejsFunction(this, 'GetSubscriptionsLambda', {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, '../lambda/subscribe/getByUser/handler.ts'),
+      handler: 'handler',
+      environment: {
+        SUBSCRIPTIONS_TABLE: subscriptionsTable.tableName,
+      },
+    });
+
+
+    subscriptionsTable.grantReadData(getSubscriptionsLambda);
 
     const presignLambda = new nodejs.NodejsFunction(this, "PresignUploadLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
@@ -485,6 +587,12 @@ export class InfraStack extends cdk.Stack {
 
     // delete track
     adminTrackById.addMethod("DELETE", new apigw.LambdaIntegration(deleteTrackLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+    const subscriptions = api.root.addResource("subscriptions");
+    subscriptions.addMethod("POST", new apigw.LambdaIntegration(subscribeLambda), {
       authorizer: cognitoAuthorizer,
       authorizationType: apigw.AuthorizationType.COGNITO,
     });

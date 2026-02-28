@@ -11,12 +11,14 @@ import {SingleAlbum} from './components/admin/single-album/single-album';
 import { Discover } from './components/discover/discover';
 import { adminGuard } from './auth/admin.guard';
 import { Register } from './components/register/register';
+import { RegisterConfirm } from './components/register-confirm/register-confirm';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'home', pathMatch: 'full' },
   { path: 'home', component: Home },
   { path: 'login', component: Login },
   { path: 'register', component: Register },
+  { path: 'register/confirm', component: RegisterConfirm },
   { path: 'upload-track', component: UploadTrack, canActivate: [adminGuard] },
   { path: 'admin-home-dashboard', component: AdminHomeDashboard, canActivate: [adminGuard] },
   { path: 'user-home-dashboard', component: UserHomeDashboard, canActivate: [authGuard] },

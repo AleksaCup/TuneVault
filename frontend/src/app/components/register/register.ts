@@ -3,6 +3,7 @@ import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../auth/auth.service';
+import { HttpErrorResponse } from '@angular/common/http';
 
 @Component({
   selector: 'app-register',
@@ -19,21 +20,29 @@ export class Register {
   email = '';
   password = '';
   confirmPassword = '';
-
-  confirmationCode = '';
-  awaitingConfirmation = false;
   loading = false;
   error = '';
-  success = '';
 
   constructor(
     private authService: AuthService,
     private router: Router
   ) {}
 
+  private errorMessage(err: unknown): string {
+    if (err instanceof HttpErrorResponse) {
+      const apiMessage =
+        typeof err.error?.message === 'string'
+          ? err.error.message
+          : typeof err.error === 'string'
+            ? err.error
+            : '';
+      return apiMessage || err.message || 'Request failed.';
+    }
+    return err instanceof Error ? err.message : 'Request failed.';
+  }
+
   async register(): Promise<void> {
     this.error = '';
-    this.success = '';
 
     if (!this.firstName.trim() || !this.lastName.trim() || !this.birthdate.trim() ||
       !this.username.trim() || !this.email.trim() || !this.password) {
@@ -48,6 +57,21 @@ export class Register {
 
     this.loading = true;
     try {
+      const availability = await this.authService.checkSignUpAvailability(
+        this.email,
+        this.username
+      );
+
+      if (!availability.emailAvailable) {
+        this.error = 'Email adresa već postoji.';
+        return;
+      }
+
+      if (!availability.usernameAvailable) {
+        this.error = 'Korisničko ime već postoji.';
+        return;
+      }
+
       await this.authService.signUp({
         firstName: this.firstName,
         lastName: this.lastName,
@@ -57,31 +81,11 @@ export class Register {
         password: this.password,
       });
 
-      this.awaitingConfirmation = true;
-      this.success = 'Nalog je kreiran. Unesi kod koji si dobio na email.';
+      await this.router.navigate(['/register/confirm'], {
+        queryParams: { email: this.email.trim() },
+      });
     } catch (e: unknown) {
-      this.error = e instanceof Error ? e.message : 'Registracija nije uspela.';
-    } finally {
-      this.loading = false;
-    }
-  }
-
-  async confirm(): Promise<void> {
-    this.error = '';
-    this.success = '';
-
-    if (!this.confirmationCode.trim()) {
-      this.error = 'Unesi confirmation kod.';
-      return;
-    }
-
-    this.loading = true;
-    try {
-      await this.authService.confirmSignUp(this.username, this.confirmationCode);
-      this.success = 'Registracija potvrđena. Sada se prijavi preko Login stranice.';
-      await this.router.navigate(['/login']);
-    } catch (e: unknown) {
-      this.error = e instanceof Error ? e.message : 'Potvrda nije uspela.';
+      this.error = this.errorMessage(e);
     } finally {
       this.loading = false;
     }

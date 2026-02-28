@@ -6,6 +6,7 @@
   import {ContentService} from '../../../services/content.service';
   import {FormsModule} from '@angular/forms';
   import {finalize, firstValueFrom} from 'rxjs';
+  import {SubscriptionService} from '../../../services/subscriptions.service';
 
   @Component({
     selector: 'app-single-artist',
@@ -26,6 +27,8 @@
     trackPage = 1;
     pageSize = 4;
 
+    isAdmin = false;
+
     showEditModal = false;
     genresInput = '';
     editData: UpdateArtistDTO = {
@@ -38,12 +41,20 @@
     selectedFile: File | null = null;
     imagePreview: string | null = null;
 
-    constructor(private route: ActivatedRoute,    private cdr: ChangeDetectorRef, private router: Router, private artistService: ArtistService, private contentService: ContentService) {}
+    isSubscribed: boolean = false;
+    subscribingArtist: boolean = false;
+
+    subscribedGenres: Set<string> = new Set();
+    subscribingGenreName: string | null = null;
+
+
+    constructor(private route: ActivatedRoute,    private cdr: ChangeDetectorRef, private router: Router, private artistService: ArtistService, private subscriptionService: SubscriptionService, private contentService: ContentService) {}
 
     ngOnInit() {
       this.route.paramMap.subscribe(params => {
         const id = params.get('id');
         if (id) {
+          this.detectAdminRole();
           this.loadArtistData(id);
         }
       });
@@ -178,8 +189,6 @@
           });
 
           if (!uploadResponse.ok) throw new Error('S3 upload failed');
-
-          // 4. Dinamički uzmi URL bez query parametara (čisti link ka slici)
           finalImageUrl = presign.uploadUrl.split('?')[0];
         }
         const finalGenres = this.genresInput
@@ -240,6 +249,52 @@
       }
     }
 
+    detectAdminRole() {
+      this.contentService.getIdTokenClaims().subscribe((claims: any) => {
+        const raw = claims?.['cognito:groups'];
+        const groups = Array.isArray(raw)
+          ? raw
+          : typeof raw === 'string'
+            ? raw.split(',').map((x: string) => x.trim())
+            : [];
+        this.isAdmin = groups.includes('Admin');
+      });
+    }
+
+    toggleSubscribe() {
+      if (!this.artist?.artistId) return;
+      this.subscribingArtist = true;
+
+      this.subscriptionService.toggleSubscription(this.artist.artistId, 'ARTIST').subscribe({
+        next: (res: any) => {
+          this.isSubscribed = res.subscribed;
+          this.subscribingArtist = false;
+          this.cdr.detectChanges();
+        },
+        error: () => this.subscribingArtist = false
+      });
+    }
+
+    toggleGenreSubscribe(genre: string) {
+      this.subscribingGenreName = genre;
+
+      this.subscriptionService.toggleSubscription(genre, 'GENRE').subscribe({
+        next: (res: any) => {
+          if (res.subscribed) {
+            this.subscribedGenres.add(genre);
+          } else {
+            this.subscribedGenres.delete(genre);
+          }
+          this.subscribingGenreName = null;
+          this.cdr.detectChanges();
+        },
+        error: () => this.subscribingGenreName = null
+      });
+    }
+
+    isSubscribedTo(genre: string): boolean {
+      return this.subscribedGenres.has(genre);
+    }
   }
 
 

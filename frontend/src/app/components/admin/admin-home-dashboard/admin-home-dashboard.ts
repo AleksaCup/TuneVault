@@ -10,7 +10,7 @@ import {NgIf} from '@angular/common';
 @Component({
   selector: 'app-admin-home-dashboard',
   standalone: true,
-  imports: [RouterLink, FormsModule, NgIf],
+  imports: [RouterLink, FormsModule],
   templateUrl: './admin-home-dashboard.html',
   styleUrl: './admin-home-dashboard.css',
 })

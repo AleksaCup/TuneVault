@@ -61,6 +61,14 @@ export class AuthInterceptor implements HttpInterceptor {
       return next.handle(req);
     }
 
+    const isPublicAuthCall =
+      req.url.startsWith(`${environment.apiUrl}/auth/signup`) ||
+      req.url.startsWith(`${environment.apiUrl}/auth/confirm`) ||
+      req.url.startsWith(`${environment.apiUrl}/auth/availability`);
+    if (isPublicAuthCall) {
+      return next.handle(req);
+    }
+
     // Prefer ID token for API Gateway Cognito authorizers, then fallback to access token.
     // This avoids 401 cases where authorizer/token validation expects ID token claims (aud).
     const idTokenResult = this.oidc.getIdToken() as unknown;

@@ -1,6 +1,9 @@
 import { Injectable } from '@angular/core';
 import { authConfig } from './auth.config';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
+import { HttpClient } from '@angular/common/http';
+import { environment } from '../../environments/environment';
+import { firstValueFrom, timeout } from 'rxjs';
 
 type SignUpPayload = {
   username: string;
@@ -11,72 +14,61 @@ type SignUpPayload = {
   password: string;
 };
 
+type AvailabilityResponse = {
+  emailAvailable: boolean;
+  usernameAvailable: boolean;
+};
+
 @Injectable({
   providedIn: 'root',
 })
 export class AuthService {
   private readonly hostedUiDomain = 'https://eu-central-1qxttlku3n.auth.eu-central-1.amazoncognito.com';
-  private readonly cognitoRegion = this.extractRegion(authConfig.authority ?? '');
-  private readonly cognitoApiUrl = `https://cognito-idp.${this.cognitoRegion}.amazonaws.com/`;
+  private readonly baseUrl = environment.apiUrl;
+  private readonly requestTimeoutMs = 15000;
 
-  constructor(private oidc: OidcSecurityService) {}
+  constructor(
+    private oidc: OidcSecurityService,
+    private http: HttpClient
+  ) {}
 
-  private extractRegion(authority: string): string {
-    const marker = 'cognito-idp.';
-    const idx = authority.indexOf(marker);
-    if (idx === -1) return 'eu-central-1';
-    const rest = authority.slice(idx + marker.length);
-    const end = rest.indexOf('.');
-    return end === -1 ? rest : rest.slice(0, end);
-  }
-
-  private async callCognito<T>(target: string, body: Record<string, unknown>): Promise<T> {
-    const res = await fetch(this.cognitoApiUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-amz-json-1.1',
-        'X-Amz-Target': target,
-      },
-      body: JSON.stringify(body),
-    });
-
-    const data = (await res.json()) as Record<string, unknown>;
-    if (!res.ok) {
-      const message =
-        (typeof data['message'] === 'string' && data['message']) ||
-        (typeof data['Message'] === 'string' && data['Message']) ||
-        'Cognito request failed';
-      throw new Error(message);
-    }
-
-    return data as T;
+  async checkSignUpAvailability(
+    email: string,
+    username: string
+  ): Promise<AvailabilityResponse> {
+    return firstValueFrom(
+      this.http
+        .post<AvailabilityResponse>(`${this.baseUrl}/auth/availability`, {
+          email: email.trim(),
+          username: username.trim(),
+        })
+        .pipe(timeout(this.requestTimeoutMs))
+    );
   }
 
   async signUp(payload: SignUpPayload): Promise<void> {
-    await this.callCognito(
-      'AWSCognitoIdentityProviderService.SignUp',
-      {
-        ClientId: authConfig.clientId,
-        Username: payload.username.trim(),
-        Password: payload.password,
-        UserAttributes: [
-          { Name: 'email', Value: payload.email.trim() },
-          { Name: 'given_name', Value: payload.firstName.trim() },
-          { Name: 'family_name', Value: payload.lastName.trim() },
-          { Name: 'birthdate', Value: payload.birthdate.trim() },
-        ],
-      }
+    await firstValueFrom(
+      this.http
+        .post<{ success: boolean }>(`${this.baseUrl}/auth/signup`, {
+          username: payload.username.trim(),
+          email: payload.email.trim(),
+          firstName: payload.firstName.trim(),
+          lastName: payload.lastName.trim(),
+          birthdate: payload.birthdate.trim(),
+          password: payload.password,
+        })
+        .pipe(timeout(this.requestTimeoutMs))
     );
   }
 
   async confirmSignUp(username: string, code: string): Promise<void> {
-    await this.callCognito(
-      'AWSCognitoIdentityProviderService.ConfirmSignUp',
-      {
-        ClientId: authConfig.clientId,
-        Username: username.trim(),
-        ConfirmationCode: code.trim(),
-      }
+    await firstValueFrom(
+      this.http
+        .post<{ success: boolean }>(`${this.baseUrl}/auth/confirm`, {
+          username: username.trim(),
+          code: code.trim(),
+        })
+        .pipe(timeout(this.requestTimeoutMs))
     );
   }
 
