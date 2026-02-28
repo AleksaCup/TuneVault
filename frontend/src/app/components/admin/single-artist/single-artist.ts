@@ -39,8 +39,13 @@
 
     selectedFile: File | null = null;
     imagePreview: string | null = null;
-    isSubscribed = false;
-    subscribing = false;
+
+    isSubscribed: boolean = false;
+    subscribingArtist: boolean = false;
+
+    subscribedGenres: Set<string> = new Set();
+    subscribingGenreName: string | null = null;
+
 
     constructor(private route: ActivatedRoute,    private cdr: ChangeDetectorRef, private router: Router, private artistService: ArtistService, private contentService: ContentService) {}
 
@@ -183,8 +188,6 @@
           });
 
           if (!uploadResponse.ok) throw new Error('S3 upload failed');
-
-          // 4. Dinamički uzmi URL bez query parametara (čisti link ka slici)
           finalImageUrl = presign.uploadUrl.split('?')[0];
         }
         const finalGenres = this.genresInput
@@ -259,20 +262,37 @@
 
     toggleSubscribe() {
       if (!this.artist?.artistId) return;
+      this.subscribingArtist = true;
 
-      this.subscribing = true;
       this.artistService.toggleSubscription(this.artist.artistId, 'ARTIST').subscribe({
         next: (res: any) => {
-
           this.isSubscribed = res.subscribed;
-          this.subscribing = false;
+          this.subscribingArtist = false;
           this.cdr.detectChanges();
         },
-        error: (err) => {
-          console.error('Subscription error', err);
-          this.subscribing = false;
-        }
+        error: () => this.subscribingArtist = false
       });
+    }
+
+    toggleGenreSubscribe(genre: string) {
+      this.subscribingGenreName = genre;
+
+      this.artistService.toggleSubscription(genre, 'GENRE').subscribe({
+        next: (res: any) => {
+          if (res.subscribed) {
+            this.subscribedGenres.add(genre);
+          } else {
+            this.subscribedGenres.delete(genre);
+          }
+          this.subscribingGenreName = null;
+          this.cdr.detectChanges();
+        },
+        error: () => this.subscribingGenreName = null
+      });
+    }
+
+    isSubscribedTo(genre: string): boolean {
+      return this.subscribedGenres.has(genre);
     }
   }
 
