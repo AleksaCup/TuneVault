@@ -48,15 +48,22 @@ export type DiscoverTrackDTO = {
 export class ContentService {
   private readonly baseUrl = environment.apiUrl;
 
-  constructor(private http: HttpClient, 
+  constructor(private http: HttpClient,
     private oidc: OidcSecurityService
   ) {}
 
   // upload flow
-  getPresignedUrl(): Observable<{ uploadUrl: string; s3Key: string }> {
-    return this.http.post<{ uploadUrl: string; s3Key: string }>(
+  // getPresignedUrl(): Observable<{ uploadUrl: string; s3Key: string }> {
+  //   return this.http.post<{ uploadUrl: string; s3Key: string }>(
+  //     `${this.baseUrl}/content/presign`,
+  //     {}
+  //   );
+  // }
+
+  getPresignedUrl(extension: string, contentType: string, folder: string) {
+    return this.http.post<{uploadUrl: string, s3Key: string}>(
       `${this.baseUrl}/content/presign`,
-      {}
+      { extension, contentType ,folder}
     );
   }
 
@@ -95,6 +102,14 @@ export class ContentService {
     return this.http.get<{ tracks: DiscoverTrackDTO[] }>(
       `${this.baseUrl}/discover/tracks?artistId=${encodeURIComponent(artistId)}`
     );
+  }
+
+  getAlbumsByArtist(artistId: string): Observable<AlbumDto[]> {
+    return this.http.get<AlbumDto[]>(`${this.baseUrl}/albums/artists/${artistId}`);
+  }
+
+  getTracksByArtist(artistId: string): Observable<TrackDto[]> {
+    return this.http.get<TrackDto[]>(`${this.baseUrl}/tracks/artists/${artistId}`);
   }
 
   // 1.6 update

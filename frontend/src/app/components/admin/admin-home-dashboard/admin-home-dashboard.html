@@ -82,8 +82,17 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
         @for (artist of pagedArtists; track artist.artistId) {
           <div class="card-bg p-6 rounded-[2rem] text-center border border-zinc-900 transition-all duration-300 hover:border-zinc-700 hover:bg-zinc-800/20 group">
-            <div class="w-24 h-24 bg-zinc-900 rounded-full mx-auto mb-6 flex items-center justify-center text-4xl shadow-inner group-hover:scale-105 transition-transform duration-500">
-              👤
+            <div class="w-24 h-24 bg-zinc-900 rounded-full mx-auto mb-6 overflow-hidden shadow-inner group-hover:scale-105 transition-transform duration-500 flex items-center justify-center">
+              @if (artist.imageUrl) {
+                <img
+                  [src]="artist.imageUrl"
+                  [alt]="artist.name"
+                  class="w-full h-full object-cover"
+                  (error)="artist.imageUrl = ''"
+                >
+              } @else {
+                <span class="text-4xl">👤</span>
+              }
             </div>
             <h3 class="font-bold text-sm mb-6 truncate px-1">{{artist.name}}</h3>
             <button [routerLink]="['/single-artist', artist.artistId]" class="text-emerald-500 hover:text-emerald-400 font-bold text-[10px] uppercase tracking-widest transition-colors">
@@ -157,6 +166,32 @@
               <label class="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">Biography</label>
               <textarea name="bio" [(ngModel)]="artistForm.biography" rows="4"
                         class="w-full px-6 py-4 rounded-2xl bg-zinc-50 border-none focus:ring-2 focus:ring-emerald-500 text-black"></textarea>
+            </div>
+
+            <div class="mt-4">
+              <label class="block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-2">
+                Artist Photo (Optional)
+              </label>
+
+              <div class="flex items-center gap-4">
+                <input type="file" #fileInput (change)="onFileSelected($event)" accept="image/*" class="hidden">
+
+                <button type="button" (click)="fileInput.click()"
+                        class="w-20 h-20 rounded-2xl bg-zinc-50 border-2 border-dashed border-zinc-200 flex items-center justify-center text-zinc-400 hover:border-emerald-500 hover:text-emerald-500 transition overflow-hidden">
+                  @if (imagePreview) {
+                    <img [src]="imagePreview" class="w-full h-full object-cover">
+                  } @else {
+                    <span class="text-2xl">+</span>
+                  }
+                </button>
+
+                <div class="flex flex-col">
+                  <span class="text-xs font-bold text-black">{{ selectedFile ? selectedFile.name : 'No file selected' }}</span>
+                  @if (selectedFile) {
+                    <button type="button" (click)="removeFile()" class="text-[10px] text-red-500 font-bold uppercase mt-1">Remove</button>
+                  }
+                </div>
+              </div>
             </div>
 
             <div class="pt-6">

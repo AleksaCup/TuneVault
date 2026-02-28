@@ -17,6 +17,7 @@ export const handler: Handler = async (event: any) => {
     const body = JSON.parse(event.body || "{}");
     const name = String(body.name || "").trim();
     const biography = String(body.biography || "").trim();
+    const imageUrl = String(body.imageUrl || "").trim();
     const genres = Array.isArray(body.genres)
       ? body.genres.map((g: unknown) => String(g).trim()).filter(Boolean)
       : [];
@@ -36,7 +37,7 @@ export const handler: Handler = async (event: any) => {
     await ddb.send(
       new PutCommand({
         TableName: process.env.ARTISTS_TABLE!,
-        Item: { artistId, name, biography, genres, createdAt },
+        Item: { artistId, name, biography, genres, imageUrl, createdAt },
       })
     );
 

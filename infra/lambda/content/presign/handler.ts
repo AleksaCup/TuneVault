@@ -11,15 +11,35 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "OPTIONS,POST",
 };
 
-export const handler: APIGatewayProxyHandlerV2 = async () => {
+export const handler = async (event:any) => {
   try {
+    console.log("Event received:", JSON.stringify(event));
     const bucket = process.env.BUCKET_NAME!;
-    const key = `uploads/${randomUUID()}.mp3`;
+
+    let body = {};
+
+    // API Gateway RestApi (v1) nekada šalje body kao string, nekada enkodovan
+    if (event.body) {
+      try {
+        const rawBody = event.isBase64Encoded
+            ? Buffer.from(event.body, 'base64').toString()
+            : event.body;
+        body = JSON.parse(rawBody);
+      } catch (parseErr) {
+        console.error("JSON Parse error:", parseErr);
+        body = {};
+      }
+    }
+    const extension = (body as any).extension || "mp3";
+    const contentType = (body as any).contentType || "audio/mpeg";
+    const folder = (body as any).folder || "others";
+
+    const key = `uploads/${folder}/${randomUUID()}.${extension}`;
 
     const command = new PutObjectCommand({
       Bucket: bucket,
       Key: key,
-      ContentType: "audio/mpeg",
+      ContentType: contentType,
     });
 
     const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 3600 });
