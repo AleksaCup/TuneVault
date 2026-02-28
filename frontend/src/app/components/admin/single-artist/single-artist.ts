@@ -5,7 +5,7 @@
   import {ArtistService, UpdateArtistDTO} from '../../../services/artists.service';
   import {ContentService} from '../../../services/content.service';
   import {FormsModule} from '@angular/forms';
-  import { finalize } from 'rxjs';
+  import {finalize, firstValueFrom} from 'rxjs';
 
   @Component({
     selector: 'app-single-artist',
@@ -33,6 +33,9 @@
       biography: '',
       genres: []
     };
+
+    selectedFile: File | null = null;
+    imagePreview: string | null = null;
 
     constructor(private route: ActivatedRoute,    private cdr: ChangeDetectorRef, private router: Router, private artistService: ArtistService, private contentService: ContentService) {}
 
@@ -150,60 +153,91 @@
       );
     }
 
-    submitEdit() {
+    async submitEdit() {
       if (!this.isFormValid() || !this.artist) return;
 
-      this.loading = true; // Pokreni spiner
+      this.loading = true;
+      let finalImageUrl = this.artist.imageUrl;
 
-      const finalGenres = this.genresInput
-        .split(',')
-        .map(g => g.trim())
-        .filter(g => g !== '');
+      try {
+        if (this.selectedFile) {
+          const extension = this.selectedFile.name.split('.').pop() || 'jpg';
+          const contentType = this.selectedFile.type || 'image/jpeg';
+          const folder = 'images/artists';
 
-      const payload: UpdateArtistDTO = {
-        name: this.editData.name,
-        biography: this.editData.biography,
-        genres: finalGenres
-      };
+          const presign = await firstValueFrom(this.contentService.getPresignedUrl(extension, contentType, folder));
 
-      this.artistService.updateArtist(this.artist.artistId, payload)
-        .pipe(
-          finalize(() => {
-            this.loading = false;
-          })
-        )
-        .subscribe({
-          next: (updatedArtist: any) => {
-            if (this.artist) {
-              this.artist.name = payload.name;
-              this.artist.biography = payload.biography;
-              this.artist.genres = payload.genres;
+          const uploadResponse = await fetch(presign.uploadUrl, {
+            method: 'PUT',
+            body: this.selectedFile,
+            headers: {
+              'Content-Type': contentType,
+            },
+          });
+
+          if (!uploadResponse.ok) throw new Error('S3 upload failed');
+
+          // 4. Dinamički uzmi URL bez query parametara (čisti link ka slici)
+          finalImageUrl = presign.uploadUrl.split('?')[0];
+        }
+        const finalGenres = this.genresInput
+          .split(',')
+          .map(g => g.trim())
+          .filter(g => g !== '');
+
+        const payload: UpdateArtistDTO & { imageUrl?: string } = {
+          name: this.editData.name,
+          biography: this.editData.biography,
+          genres: finalGenres,
+          imageUrl: finalImageUrl
+        };
+
+        this.artistService.updateArtist(this.artist.artistId, payload)
+          .pipe(finalize(() => this.loading = false))
+          .subscribe({
+            next: () => {
+              if (this.artist) {
+                this.artist.name = payload.name;
+                this.artist.biography = payload.biography;
+                this.artist.genres = payload.genres;
+                this.artist.imageUrl = finalImageUrl;
+              }
+              this.closeAndResetForm();
+              setTimeout(() => alert('Artist updated successfully!'), 100);
+            },
+            error: (err) => {
+              console.error('Update error:', err);
+              alert('Failed to update artist.');
             }
+          });
 
-            this.showEditModal = false;
-            this.closeAndResetForm();
-            alert('Artist updated successfully!');
-            this.cdr.detectChanges();
-          },
-          error: (err) => {
-            console.error('Update error:', err);
-            alert('Failed to update artist.');
-            this.cdr.detectChanges();
-          }
-        });
+      } catch (error) {
+        console.error("Image upload error:", error);
+        alert("Error uploading image.");
+        this.loading = false;
+      }
     }
 
     private closeAndResetForm() {
       this.showEditModal = false;
       this.loading = false;
-      this.editData = {
-        name: '',
-        biography: '',
-        genres: []
-      };
+      this.selectedFile = null;
+      this.imagePreview = null;
+      this.editData = { name: '', biography: '', genres: [] };
       this.genresInput = '';
-      this.cdr.detectChanges(); // Finalno forsiranje
+      this.cdr.detectChanges();
     }
+
+    onFileSelected(event: any) {
+      const file = event.target.files[0];
+      if (file) {
+        this.selectedFile = file;
+        const reader = new FileReader();
+        reader.onload = () => (this.imagePreview = reader.result as string);
+        reader.readAsDataURL(file);
+      }
+    }
+
   }
 
 

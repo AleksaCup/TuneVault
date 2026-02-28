@@ -53,10 +53,17 @@ export class ContentService {
   ) {}
 
   // upload flow
-  getPresignedUrl(): Observable<{ uploadUrl: string; s3Key: string }> {
-    return this.http.post<{ uploadUrl: string; s3Key: string }>(
+  // getPresignedUrl(): Observable<{ uploadUrl: string; s3Key: string }> {
+  //   return this.http.post<{ uploadUrl: string; s3Key: string }>(
+  //     `${this.baseUrl}/content/presign`,
+  //     {}
+  //   );
+  // }
+
+  getPresignedUrl(extension: string, contentType: string, folder: string) {
+    return this.http.post<{uploadUrl: string, s3Key: string}>(
       `${this.baseUrl}/content/presign`,
-      {}
+      { extension, contentType ,folder}
     );
   }
 

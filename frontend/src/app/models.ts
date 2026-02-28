@@ -4,6 +4,7 @@ export interface Artist {
   biography: string;
   genres: string[];
   createdAt: string;
+  imageUrl?: string;
 }
 
 

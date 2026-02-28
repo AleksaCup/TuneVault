@@ -4,12 +4,13 @@ import { Router, RouterLink } from '@angular/router';
 import { ArtistService } from '../../../services/artists.service';
 import { ContentService } from '../../../services/content.service';
 import { FormsModule } from '@angular/forms';
-import { finalize } from 'rxjs';
+import {finalize, firstValueFrom} from 'rxjs';
+import {NgIf} from '@angular/common';
 
 @Component({
   selector: 'app-admin-home-dashboard',
   standalone: true,
-  imports: [RouterLink, FormsModule],
+  imports: [RouterLink, FormsModule, NgIf],
   templateUrl: './admin-home-dashboard.html',
   styleUrl: './admin-home-dashboard.css',
 })
@@ -29,18 +30,24 @@ export class AdminHomeDashboard implements OnInit {
   currentStep = 1;
   selectedType: 'artist' | 'track' | 'album' | null = null;
 
+  imagePreview: string | null = null;
+  selectedFile: File | null = null;
+
+
   artistForm = {
     name: '',
     biography: '',
     genresRaw: '',
+    imageUrl: ''
   };
+
 
   loading = false;
 
   constructor(
     private artistService: ArtistService,
     private cdr: ChangeDetectorRef,
-    private contentService: ContentService, 
+    private contentService: ContentService,
     private router: Router
   ) {}
 
@@ -195,48 +202,88 @@ getArtistNames(artistIds: unknown) {
     alert(`${type} form not implemented yet`);
   }
 
-  onSubmitArtist() {
+  async onSubmitArtist() {
+    if (!this.artistForm.name.trim()) return;
+
     this.loading = true;
+    let finalImageUrl = this.artistForm.imageUrl.trim();
+    try{
 
-    const genres = this.artistForm.genresRaw
-      .split(',')
-      .map((g) => g.trim())
-      .filter((g) => g !== '');
+      if (this.selectedFile) {
 
-    const payload = {
-      name: this.artistForm.name,
-      biography: this.artistForm.biography,
-      genres,
-    };
+        const ext = this.selectedFile.name.split('.').pop() || 'jpg';
+        const type = this.selectedFile.type;
+        const folder = 'images/artists';
+        console.log(ext, type, folder)
+        const presign = await firstValueFrom(this.contentService.getPresignedUrl(ext, type, folder));
+        console.log(presign);
+        const uploadResponse = await fetch(presign.uploadUrl, {
+          method: 'PUT',
+          body: this.selectedFile,
+          headers: {
+            'Content-Type': type,
+          },
+        });
 
-    this.artistService
-      .createArtist(payload)
-      .pipe(
-        finalize(() => {
-          this.loading = false;
-        })
-      )
-      .subscribe({
-        next: () => {
-          this.closeAndResetForm();
-          this.loadArtists();
-          this.cdr.detectChanges();
-        },
-        error: (err) => {
-          console.error('Actual API error:', err);
-          alert('Failed to create artist. Check console or DynamoDB.');
-        },
-      });
+        if (!uploadResponse.ok) throw new Error('S3 Image upload failed');
+
+        finalImageUrl = presign.uploadUrl.split('?')[0];
+      }
+
+      const genres = this.artistForm.genresRaw
+        .split(',')
+        .map((g) => g.trim())
+        .filter((g) => g !== '');
+
+      const payload = {
+        name: this.artistForm.name,
+        biography: this.artistForm.biography,
+        genres,
+        imageUrl: finalImageUrl || undefined
+      };
+
+      await firstValueFrom(this.artistService.createArtist(payload));
+
+      alert('Artist created successfully!');
+      this.closeAndResetForm();
+      this.loadArtists();
+      this.cdr.detectChanges();
+    }catch (error) {
+      console.error("Creation error:", error);
+      alert("Failed to create artist or upload image.");
+    } finally {
+      this.loading = false;
+      this.cdr.detectChanges();
+    }
   }
 
   private closeAndResetForm() {
     this.isDialogOpen = false;
     this.currentStep = 1;
     this.selectedType = null;
+    this.selectedFile = null;
+    this.imagePreview = null;
     this.artistForm = {
       name: '',
       biography: '',
       genresRaw: '',
+      imageUrl: ''
     };
   }
+
+  onFileSelected(event: any) {
+    const file = event.target.files[0];
+    if (file) {
+      this.selectedFile = file;
+      const reader = new FileReader();
+      reader.onload = () => (this.imagePreview = reader.result as string);
+      reader.readAsDataURL(file);
+    }
+  }
+
+  removeFile() {
+    this.selectedFile = null;
+    this.imagePreview = null;
+  }
+
 }

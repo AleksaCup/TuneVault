@@ -10,9 +10,23 @@
     </div>
 
     <div class="flex flex-col items-center mb-24 text-center">
-      <div class="w-40 h-40 bg-zinc-900 rounded-full flex items-center justify-center text-6xl shadow-2xl mb-8 border border-zinc-800">👤</div>
+      <div class="w-40 h-40 bg-zinc-900 rounded-full flex items-center justify-center overflow-hidden shadow-2xl mb-8 border border-zinc-800 transition-transform hover:scale-105 duration-500">
+        @if (artist?.imageUrl) {
+          <img [src]="artist?.imageUrl" class="w-full h-full object-cover">
+        } @else {
+          <span class="text-6xl">👤</span>
+        }
+      </div>
       <h1 class="text-6xl font-black tracking-tighter mb-4">{{artist?.name}}</h1>
       <p class="max-w-2xl text-zinc-400 font-light leading-relaxed">{{artist?.biography}}</p>
+
+      <div class="flex gap-2 mt-6">
+        @for (genre of artist?.genres; track genre) {
+          <span class="px-3 py-1 bg-zinc-900 rounded-full text-[10px] uppercase tracking-widest text-emerald-500 border border-emerald-500/20">
+            {{genre}}
+          </span>
+        }
+      </div>
     </div>
 
     <section class="mb-20">
@@ -68,48 +82,66 @@
   </div>
 </div>
 
+@if (showEditModal) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-zinc-900 border border-zinc-800 w-full max-w-lg rounded-[2.5rem] p-8 shadow-2xl">
 
-@if (showEditModal){
-<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-  <div class="bg-zinc-900 border border-zinc-800 w-full max-w-lg rounded-[2.5rem] p-8 shadow-2xl">
-
-    <div class="mb-8">
-      <h2 class="text-2xl font-black tracking-tight text-white">Edit Artist</h2>
-      <p class="text-zinc-500 text-sm">Update profile information for {{artist?.name}}</p>
-    </div>
-
-    <div class="space-y-6">
-      <div>
-        <label class="block text-[10px] uppercase tracking-[0.2em] text-emerald-500 font-black mb-2">Artist Name</label>
-        <input [(ngModel)]="editData.name" type="text"
-               class="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition">
+      <div class="mb-8">
+        <h2 class="text-2xl font-black tracking-tight text-white">Edit Artist</h2>
+        <p class="text-zinc-500 text-sm">Update profile information for {{artist?.name}}</p>
       </div>
 
-      <div>
-        <label class="block text-[10px] uppercase tracking-[0.2em] text-emerald-500 font-black mb-2">Biography</label>
-        <textarea [(ngModel)]="editData.biography" rows="4"
-                  class="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition resize-none"></textarea>
+      <div class="flex flex-col items-center mb-8">
+        <div class="relative group w-32 h-32 mb-4">
+          <div class="w-full h-full rounded-full bg-black border border-zinc-800 flex items-center justify-center overflow-hidden">
+            @if (imagePreview) {
+              <img [src]="imagePreview" class="w-full h-full object-cover">
+            } @else if (artist?.imageUrl) {
+              <img [src]="artist?.imageUrl" class="w-full h-full object-cover">
+            } @else {
+              <span class="text-4xl text-zinc-700">👤</span>
+            }
+          </div>
+          <input type="file" (change)="onFileSelected($event)" accept="image/*" class="absolute inset-0 opacity-0 cursor-pointer z-10">
+          <div class="absolute inset-0 bg-black/60 rounded-full opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity pointer-events-none">
+            <span class="text-[10px] font-bold text-white tracking-tighter">CHANGE PHOTO</span>
+          </div>
+        </div>
+        <p class="text-[10px] text-zinc-500 uppercase tracking-widest">{{ selectedFile ? selectedFile.name : 'Click avatar to change' }}</p>
       </div>
 
-      <div>
-        <label class="block text-[10px] uppercase tracking-[0.2em] text-emerald-500 font-black mb-2">Genres (comma separated)</label>
-        <input [(ngModel)]="genresInput" type="text" placeholder="Rock, Pop, Techno"
-               class="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition">
+      <div class="space-y-6">
+        <div>
+          <label class="block text-[10px] uppercase tracking-[0.2em] text-emerald-500 font-black mb-2">Artist Name</label>
+          <input [(ngModel)]="editData.name" type="text"
+                 class="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition">
+        </div>
+
+        <div>
+          <label class="block text-[10px] uppercase tracking-[0.2em] text-emerald-500 font-black mb-2">Biography</label>
+          <textarea [(ngModel)]="editData.biography" rows="4"
+                    class="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition resize-none"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-[10px] uppercase tracking-[0.2em] text-emerald-500 font-black mb-2">Genres</label>
+          <input [(ngModel)]="genresInput" type="text" placeholder="Rock, Pop, Techno"
+                 class="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition">
+        </div>
       </div>
-    </div>
 
-    <div class="flex gap-3 mt-10">
-      <button (click)="closeModal()"
-              class="flex-1 px-6 py-3 rounded-xl bg-zinc-800 text-white text-sm font-bold hover:bg-zinc-700 transition">
-        Cancel
-      </button>
-      <button (click)="submitEdit()"
-              [disabled]="loading || !isFormValid()"
-              class="flex-1 btn-emerald px-6 py-3 rounded-xl text-sm font-bold disabled:opacity-30 disabled:cursor-not-allowed">
-        {{ loading ? 'Updating...' : 'Save Changes' }}
-      </button>
-    </div>
+      <div class="flex gap-3 mt-10">
+        <button (click)="closeModal()"
+                class="flex-1 px-6 py-3 rounded-xl bg-zinc-800 text-white text-sm font-bold hover:bg-zinc-700 transition">
+          Cancel
+        </button>
+        <button (click)="submitEdit()"
+                [disabled]="loading || !isFormValid()"
+                class="flex-1 btn-emerald px-6 py-3 rounded-xl text-sm font-bold disabled:opacity-30">
+          {{ loading ? 'Saving...' : 'Save Changes' }}
+        </button>
+      </div>
 
+    </div>
   </div>
-</div>
 }
