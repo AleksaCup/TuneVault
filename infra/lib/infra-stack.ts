@@ -7,6 +7,10 @@ import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as iam from "aws-cdk-lib/aws-iam";
+import * as sns from "aws-cdk-lib/aws-sns";
+import * as snsSubscriptions from "aws-cdk-lib/aws-sns-subscriptions";
+import * as sqs from "aws-cdk-lib/aws-sqs";
+import * as eventSources from "aws-cdk-lib/aws-lambda-event-sources";
 import * as path from "path";
 import {RemovalPolicy} from "aws-cdk-lib";
 
@@ -86,6 +90,8 @@ export class InfraStack extends cdk.Stack {
     });
 
     const allowedOrigins = ["http://localhost:4200"];
+    const notificationFromEmail =
+      (this.node.tryGetContext("notificationFromEmail") as string | undefined) ?? "";
 
     const api = new apigw.RestApi(this, "TuneVaultApi", {
       restApiName: "TuneVault API",
@@ -330,6 +336,67 @@ export class InfraStack extends cdk.Stack {
 
     subscriptionsTable.grantReadData(getSubscriptionsLambda);
 
+    const newContentTopic = new sns.Topic(this, "NewContentTopic", {
+      displayName: "TuneVault new content topic",
+    });
+
+    const newContentDlq = new sqs.Queue(this, "NewContentDlq", {
+      retentionPeriod: cdk.Duration.days(14),
+    });
+
+    const newContentQueue = new sqs.Queue(this, "NewContentQueue", {
+      visibilityTimeout: cdk.Duration.seconds(60),
+      deadLetterQueue: {
+        queue: newContentDlq,
+        maxReceiveCount: 5,
+      },
+    });
+
+    newContentTopic.addSubscription(
+      new snsSubscriptions.SqsSubscription(newContentQueue)
+    );
+
+    const emailNotificationsTopic = new sns.Topic(this, "EmailNotificationsTopic", {
+      displayName: "TuneVault email notifications topic",
+    });
+
+    const emailNotificationsDlq = new sqs.Queue(this, "EmailNotificationsDlq", {
+      retentionPeriod: cdk.Duration.days(14),
+    });
+
+    const emailNotificationsQueue = new sqs.Queue(this, "EmailNotificationsQueue", {
+      visibilityTimeout: cdk.Duration.seconds(60),
+      deadLetterQueue: {
+        queue: emailNotificationsDlq,
+        maxReceiveCount: 5,
+      },
+    });
+
+    emailNotificationsTopic.addSubscription(
+      new snsSubscriptions.SqsSubscription(emailNotificationsQueue)
+    );
+
+    const notificationsFanoutLambda = new nodejs.NodejsFunction(this, "NotificationsFanoutLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/notifications/fanout/handler.ts"),
+      handler: "handler",
+      environment: {
+        SUBSCRIPTIONS_TABLE: subscriptionsTable.tableName,
+        CONTENT_INDEX_NAME: "ContentIndex",
+        USER_POOL_ID: userPool.userPoolId,
+        EMAIL_NOTIFICATIONS_TOPIC_ARN: emailNotificationsTopic.topicArn,
+      },
+    });
+
+    const sendNotificationEmailLambda = new nodejs.NodejsFunction(this, "SendNotificationEmailLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/notifications/sendEmail/handler.ts"),
+      handler: "handler",
+      environment: {
+        NOTIFICATION_FROM_EMAIL: notificationFromEmail,
+      },
+    });
+
     const presignLambda = new nodejs.NodejsFunction(this, "PresignUploadLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
       entry: path.join(__dirname, "../lambda/content/presign/handler.ts"),
@@ -347,6 +414,7 @@ export class InfraStack extends cdk.Stack {
         CONTENT_TABLE: contentTable.tableName,
         TRACKS_TABLE: tracksTable.tableName,
         BUCKET_NAME: contentBucket.bucketName,
+        NEW_CONTENT_TOPIC_ARN: newContentTopic.topicArn,
       },
     });
 
@@ -496,6 +564,30 @@ export class InfraStack extends cdk.Stack {
     tracksTable.grantReadWriteData(deleteTrackLambda);
     contentTable.grantReadWriteData(deleteTrackLambda);
     contentBucket.grantDelete(deleteTrackLambda);
+    subscriptionsTable.grantReadData(notificationsFanoutLambda);
+    newContentTopic.grantPublish(completeLambda);
+    emailNotificationsTopic.grantPublish(notificationsFanoutLambda);
+
+    notificationsFanoutLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["cognito-idp:ListUsers"],
+        resources: [userPool.userPoolArn],
+      })
+    );
+
+    sendNotificationEmailLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["ses:SendEmail", "ses:SendRawEmail"],
+        resources: ["*"],
+      })
+    );
+
+    notificationsFanoutLambda.addEventSource(
+      new eventSources.SqsEventSource(newContentQueue, { batchSize: 10 })
+    );
+    sendNotificationEmailLambda.addEventSource(
+      new eventSources.SqsEventSource(emailNotificationsQueue, { batchSize: 10 })
+    );
 
 
 
@@ -593,6 +685,10 @@ export class InfraStack extends cdk.Stack {
 
     const subscriptions = api.root.addResource("subscriptions");
     subscriptions.addMethod("POST", new apigw.LambdaIntegration(subscribeLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+    subscriptions.addMethod("GET", new apigw.LambdaIntegration(getSubscriptionsLambda), {
       authorizer: cognitoAuthorizer,
       authorizationType: apigw.AuthorizationType.COGNITO,
     });

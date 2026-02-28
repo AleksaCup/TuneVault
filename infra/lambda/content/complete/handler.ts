@@ -1,8 +1,10 @@
 import { DynamoDBClient, PutItemCommand } from "@aws-sdk/client-dynamodb";
 import { APIGatewayProxyHandlerV2 } from "aws-lambda";
 import { randomUUID } from "crypto";
+import { SNS } from "aws-sdk";
 
 const ddb = new DynamoDBClient({});
+const sns = new SNS();
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "http://localhost:4200",
@@ -120,6 +122,30 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
         Item: trackItem,
       })
     );
+
+    const topicArn = process.env.NEW_CONTENT_TOPIC_ARN;
+    if (topicArn) {
+      try {
+        await sns
+          .publish({
+            TopicArn: topicArn,
+            Subject: "New content published",
+            Message: JSON.stringify({
+              eventType: "NEW_TRACK_PUBLISHED",
+              contentId,
+              trackId,
+              title: String(title),
+              artistIds: normalizedArtistIds,
+              genreIds: normalizedGenreIds,
+              createdAt: now,
+            }),
+          })
+          .promise();
+      } catch (publishError) {
+        // Notification dispatch should not break successful upload completion.
+        console.error("Failed to publish new content notification event", publishError);
+      }
+    }
 
     return {
       statusCode: 200,

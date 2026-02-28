@@ -5,7 +5,6 @@ import { ArtistService } from '../../../services/artists.service';
 import { ContentService } from '../../../services/content.service';
 import { FormsModule } from '@angular/forms';
 import {finalize, firstValueFrom} from 'rxjs';
-import {NgIf} from '@angular/common';
 
 @Component({
   selector: 'app-admin-home-dashboard',

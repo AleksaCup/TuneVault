@@ -160,6 +160,7 @@ export class UserHomeDashboard implements OnInit {
           });
         }
 
+        this.loadSubscriptions();
         this.cdr.detectChanges();
       },
       error: (err) => {
