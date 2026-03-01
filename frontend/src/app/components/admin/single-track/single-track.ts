@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -23,7 +23,7 @@ type AlbumOption = {
   templateUrl: './single-track.html',
   styleUrl: './single-track.css',
 })
-export class SingleTrack implements OnInit {
+export class SingleTrack implements OnInit, OnDestroy {
   track: Track = {
     trackId: '',
     title: '',
@@ -35,6 +35,10 @@ export class SingleTrack implements OnInit {
   loading = true;
   streamUrl = '';
   loadingStream = false;
+  streamError = '';
+  loadingRatings = false;
+  savingRating = false;
+  loadingLyrics = false;
 
   artistNames: string[] = [];
   private artistNameById: Record<string, string> = {};
@@ -47,6 +51,23 @@ export class SingleTrack implements OnInit {
   isEditing = false;
   saving = false;
   customGenreInput = '';
+  lyricsStatus: string = 'NOT_STARTED';
+  lyricsText = '';
+  lyricsAttempts = 0;
+  lyricsLastError = '';
+
+  ratingSummary = {
+    dislikeCount: 0,
+    likeCount: 0,
+    loveCount: 0,
+    total: 0,
+    weightedScore: 0,
+  };
+  userRatingId: number | null = null;
+
+  private lyricsPollTimeoutId: number | null = null;
+  private viewRefreshTimerId: number | null = null;
+  private destroyed = false;
 
   editForm = {
     title: '',
@@ -61,6 +82,7 @@ export class SingleTrack implements OnInit {
     private contentService: ContentService,
     private artistService: ArtistService,
     private cdr: ChangeDetectorRef,
+    private ngZone: NgZone,
     private router: Router,
   ) {}
 
@@ -78,30 +100,44 @@ export class SingleTrack implements OnInit {
 
     this.contentService.getContentById(id).subscribe({
       next: (res) => {
-        const item = res.item;
-        this.track = {
-          trackId: item.trackId,
-          title: item.title,
-          artistIds: item.artistIds ?? [],
-          genreIds: item.genreIds ?? [],
-          imageUrl: item.imageUrl,
-          contentId: item.contentId,
-          albumId: item.albumId,
-        };
+        this.runInUi(() => {
+          const item = res.item;
+          this.track = {
+            trackId: item.trackId,
+            title: item.title,
+            artistIds: item.artistIds ?? [],
+            genreIds: item.genreIds ?? [],
+            imageUrl: item.imageUrl,
+            contentId: item.contentId,
+            albumId: item.albumId,
+          };
 
-        this.syncArtistNames();
-        this.seedEditForm();
-        this.mergeGenresFromTrack();
+          this.syncArtistNames();
+          this.seedEditForm();
+          this.mergeGenresFromTrack();
 
-        this.loading = false;
-        this.cdr.detectChanges();
-        this.loadStream();
+          this.loading = false;
+          this.loadStream();
+          this.loadRatings();
+          this.loadLyrics();
+        });
       },
       error: (err) => {
-        console.error('getContentById error:', err);
-        this.loading = false;
+        this.runInUi(() => {
+          console.error('getContentById error:', err);
+          this.loading = false;
+        });
       },
     });
+  }
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    this.stopLyricsPolling();
+    if (this.viewRefreshTimerId !== null) {
+      window.clearTimeout(this.viewRefreshTimerId);
+      this.viewRefreshTimerId = null;
+    }
   }
 
   onEdit() {
@@ -154,7 +190,6 @@ export class SingleTrack implements OnInit {
           this.mergeGenresFromTrack();
           this.isEditing = false;
           this.saving = false;
-          this.cdr.detectChanges();
         },
         error: (err) => {
           console.error('Update track failed', err);
@@ -181,21 +216,164 @@ export class SingleTrack implements OnInit {
   }
 
   loadStream() {
-    if (!this.track?.contentId) return;
+    const id = this.getPrimaryContentId();
+    if (!id) return;
     this.loadingStream = true;
+    this.streamError = '';
 
-    this.contentService.getStreamUrl(this.track.contentId).subscribe({
+    this.contentService.getStreamUrl(id).subscribe({
       next: (res) => {
-        this.streamUrl = res.streamUrl;
-        this.loadingStream = false;
-        this.cdr.detectChanges();
+        this.runInUi(() => {
+          this.streamUrl = res.streamUrl;
+          this.loadingStream = false;
+          this.streamError = '';
+        });
       },
       error: (err) => {
-        console.error('Failed to load stream URL', err);
-        this.loadingStream = false;
-        this.cdr.detectChanges();
+        this.runInUi(() => {
+          console.error('Failed to load stream URL', err);
+          this.loadingStream = false;
+          this.streamError = 'Audio stream trenutno nije dostupan.';
+        });
       },
     });
+  }
+
+  loadRatings() {
+    const id = this.getPrimaryContentId();
+    if (!id) return;
+    this.loadingRatings = true;
+
+    this.contentService.getRatings(id).subscribe({
+      next: (res) => {
+        this.runInUi(() => {
+          this.ratingSummary = {
+            dislikeCount: Number(res.summary?.dislikeCount ?? 0),
+            likeCount: Number(res.summary?.likeCount ?? 0),
+            loveCount: Number(res.summary?.loveCount ?? 0),
+            total: Number(res.summary?.total ?? 0),
+            weightedScore: Number(res.summary?.weightedScore ?? 0),
+          };
+          this.userRatingId =
+            typeof res.userRatingId === 'number' ? res.userRatingId : null;
+          this.loadingRatings = false;
+        });
+      },
+      error: (err) => {
+        this.runInUi(() => {
+          console.error('Failed to load ratings', err);
+          this.loadingRatings = false;
+        });
+      },
+    });
+  }
+
+  setRating(ratingId: 1 | 2 | 3) {
+    const id = this.getPrimaryContentId();
+    if (!id || this.savingRating) return;
+
+    this.savingRating = true;
+    this.contentService.setRating(id, ratingId).subscribe({
+      next: () => {
+        this.runInUi(() => {
+          this.savingRating = false;
+          this.loadRatings();
+        });
+      },
+      error: (err) => {
+        this.runInUi(() => {
+          console.error('Failed to set rating', err);
+          this.savingRating = false;
+          alert('Failed to save rating');
+        });
+      },
+    });
+  }
+
+  clearRating() {
+    const id = this.getPrimaryContentId();
+    if (!id || this.savingRating) return;
+
+    this.savingRating = true;
+    this.contentService.clearRating(id).subscribe({
+      next: () => {
+        this.runInUi(() => {
+          this.savingRating = false;
+          this.loadRatings();
+        });
+      },
+      error: (err) => {
+        this.runInUi(() => {
+          console.error('Failed to clear rating', err);
+          this.savingRating = false;
+          alert('Failed to clear rating');
+        });
+      },
+    });
+  }
+
+  loadLyrics() {
+    const id = this.getPrimaryContentId();
+    if (!id) return;
+    this.loadingLyrics = true;
+
+    this.contentService.getLyrics(id).subscribe({
+      next: (res) => {
+        this.runInUi(() => {
+          this.lyricsStatus = String(res.status ?? 'NOT_STARTED');
+          this.lyricsText = String(res.transcriptText ?? '');
+          this.lyricsAttempts = Number(res.attempts ?? 0);
+          this.lyricsLastError = String(res.lastError ?? '');
+          this.loadingLyrics = false;
+
+          if (this.lyricsStatus === 'PENDING' || this.lyricsStatus === 'IN_PROGRESS') {
+            this.scheduleLyricsPolling();
+          } else {
+            this.stopLyricsPolling();
+          }
+        });
+      },
+      error: (err) => {
+        this.runInUi(() => {
+          console.error('Failed to load lyrics', err);
+          this.loadingLyrics = false;
+          this.scheduleLyricsPolling();
+        });
+      },
+    });
+  }
+
+  getLyricsFailureMessage(): string {
+    const raw = this.lyricsLastError?.trim();
+    if (!raw) {
+      return 'Lyrics processing failed due to a transcription service error.';
+    }
+
+    if (raw.includes('needs a subscription for the service')) {
+      return 'Amazon Transcribe nije aktiviran za ovaj AWS nalog/region.';
+    }
+
+    return raw;
+  }
+
+  getLyricsStatusLabel(): string {
+    if (this.lyricsStatus === 'COMPLETED') return 'Lyrics ready';
+    if (this.lyricsStatus === 'FAILED') return 'Lyrics failed';
+    if (this.lyricsStatus === 'IN_PROGRESS') return 'Transcribing...';
+    if (this.lyricsStatus === 'PENDING') return 'Queued for transcription...';
+    return 'Lyrics not available yet';
+  }
+
+  private scheduleLyricsPolling() {
+    this.stopLyricsPolling();
+    this.lyricsPollTimeoutId = window.setTimeout(() => this.loadLyrics(), 8000);
+  }
+
+  private stopLyricsPolling() {
+    if (this.lyricsPollTimeoutId !== null) {
+      window.clearTimeout(this.lyricsPollTimeoutId);
+      this.lyricsPollTimeoutId = null;
+    }
   }
 
   onEditArtistToggle(artistId: string, checked: boolean) {
@@ -261,21 +439,22 @@ export class SingleTrack implements OnInit {
   private loadArtists() {
     this.artistService.getArtists().subscribe({
       next: (res: any) => {
-        const items = Array.isArray(res?.items) ? res.items : [];
-        this.artistNameById = {};
-        this.artists = items
-          .map((artist: any) => ({
-            artistId: String(artist.artistId ?? '').trim(),
-            name: String(artist.name ?? 'Unknown artist'),
-          }))
-          .filter((artist: ArtistOption) => !!artist.artistId);
+        this.runInUi(() => {
+          const items = Array.isArray(res?.items) ? res.items : [];
+          this.artistNameById = {};
+          this.artists = items
+            .map((artist: any) => ({
+              artistId: String(artist.artistId ?? '').trim(),
+              name: String(artist.name ?? 'Unknown artist'),
+            }))
+            .filter((artist: ArtistOption) => !!artist.artistId);
 
-        for (const artist of this.artists) {
-          this.artistNameById[artist.artistId] = artist.name;
-        }
+          for (const artist of this.artists) {
+            this.artistNameById[artist.artistId] = artist.name;
+          }
 
-        this.syncArtistNames();
-        this.cdr.detectChanges();
+          this.syncArtistNames();
+        });
       },
       error: (err) => console.error('Failed to load artists', err),
     });
@@ -284,14 +463,15 @@ export class SingleTrack implements OnInit {
   private loadAlbums() {
     this.contentService.getAlbums().subscribe({
       next: (res) => {
-        const items = Array.isArray(res?.items) ? res.items : [];
-        this.albums = items
-          .map((album) => ({
-            albumId: String(album.albumId ?? '').trim(),
-            title: String(album.title ?? 'Untitled album'),
-          }))
-          .filter((album) => !!album.albumId);
-        this.cdr.detectChanges();
+        this.runInUi(() => {
+          const items = Array.isArray(res?.items) ? res.items : [];
+          this.albums = items
+            .map((album) => ({
+              albumId: String(album.albumId ?? '').trim(),
+              title: String(album.title ?? 'Untitled album'),
+            }))
+            .filter((album) => !!album.albumId);
+        });
       },
       error: (err) => {
         console.error('Failed to load albums', err);
@@ -302,12 +482,13 @@ export class SingleTrack implements OnInit {
   private loadGenres() {
     this.contentService.getDiscoverGenres().subscribe({
       next: (res) => {
-        const genres = Array.isArray(res?.genres)
-          ? res.genres.map((genre) => String(genre).trim()).filter(Boolean)
-          : [];
-        this.availableGenres = Array.from(new Set(genres)).sort((a, b) => a.localeCompare(b));
-        this.mergeGenresFromTrack();
-        this.cdr.detectChanges();
+        this.runInUi(() => {
+          const genres = Array.isArray(res?.genres)
+            ? res.genres.map((genre) => String(genre).trim()).filter(Boolean)
+            : [];
+          this.availableGenres = Array.from(new Set(genres)).sort((a, b) => a.localeCompare(b));
+          this.mergeGenresFromTrack();
+        });
       },
       error: (err) => {
         console.error('Failed to load genres', err);
@@ -321,13 +502,45 @@ export class SingleTrack implements OnInit {
 
   private detectAdminRole() {
     this.contentService.getIdTokenClaims().subscribe((claims: any) => {
-      const raw = claims?.['cognito:groups'];
-      const groups = Array.isArray(raw)
-        ? raw
-        : typeof raw === 'string'
-          ? raw.split(',').map((x: string) => x.trim())
-          : [];
-      this.isAdmin = groups.includes('Admin');
+      this.runInUi(() => {
+        const raw = claims?.['cognito:groups'];
+        const groups = Array.isArray(raw)
+          ? raw
+          : typeof raw === 'string'
+            ? raw.split(',').map((x: string) => x.trim())
+            : [];
+        this.isAdmin = groups.includes('Admin');
+      });
     });
+  }
+
+  private getPrimaryContentId(): string {
+    return (this.track.contentId || this.track.trackId || '').trim();
+  }
+
+  private runInUi(fn: () => void) {
+    if (NgZone.isInAngularZone()) {
+      fn();
+    } else {
+      this.ngZone.run(fn);
+    }
+    this.scheduleViewRefresh();
+  }
+
+  private scheduleViewRefresh() {
+    if (this.destroyed) return;
+    if (this.viewRefreshTimerId !== null) {
+      return;
+    }
+
+    this.viewRefreshTimerId = window.setTimeout(() => {
+      this.viewRefreshTimerId = null;
+      if (this.destroyed) return;
+      try {
+        this.cdr.detectChanges();
+      } catch {
+        // no-op
+      }
+    }, 0);
   }
 }
