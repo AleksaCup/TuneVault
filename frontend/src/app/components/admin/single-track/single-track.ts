@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Track } from '../../../models';
 import { ContentService } from '../../../services/content.service';
 import { ArtistService } from '../../../services/artists.service';
+import { firstValueFrom } from 'rxjs';
 
 type ArtistOption = {
   artistId: string;
@@ -51,6 +52,8 @@ export class SingleTrack implements OnInit, OnDestroy {
   isEditing = false;
   saving = false;
   customGenreInput = '';
+  selectedImageFile: File | null = null;
+  imagePreview: string | null = null;
   lyricsStatus: string = 'NOT_STARTED';
   lyricsText = '';
   lyricsAttempts = 0;
@@ -142,15 +145,19 @@ export class SingleTrack implements OnInit, OnDestroy {
 
   onEdit() {
     this.seedEditForm();
+    this.selectedImageFile = null;
+    this.imagePreview = null;
     this.isEditing = true;
   }
 
   cancelEdit() {
     this.isEditing = false;
     this.customGenreInput = '';
+    this.selectedImageFile = null;
+    this.imagePreview = null;
   }
 
-  saveEdit() {
+  async saveEdit() {
     if (!this.track.trackId) return;
 
     const title = this.editForm.title.trim();
@@ -167,36 +174,90 @@ export class SingleTrack implements OnInit, OnDestroy {
       return;
     }
 
-    this.saving = true;
-    this.contentService
-      .updateTrack(this.track.trackId, {
-        title,
-        artistIds,
-        genreIds,
-        albumId: this.editForm.albumId.trim() || undefined,
-        imageUrl: this.editForm.imageUrl.trim() || undefined,
-      })
-      .subscribe({
-        next: () => {
-          this.track = {
-            ...this.track,
-            title,
-            artistIds,
-            genreIds,
-            albumId: this.editForm.albumId.trim() || undefined,
-            imageUrl: this.editForm.imageUrl.trim() || undefined,
-          };
-          this.syncArtistNames();
-          this.mergeGenresFromTrack();
-          this.isEditing = false;
-          this.saving = false;
-        },
-        error: (err) => {
-          console.error('Update track failed', err);
-          this.saving = false;
-          alert('Failed to update track');
-        },
+    this.runInUi(() => {
+      this.saving = true;
+    });
+    try {
+      let finalImageUrl = this.editForm.imageUrl.trim() || undefined;
+
+      if (this.selectedImageFile) {
+        const ext = this.selectedImageFile.name.split('.').pop() || 'jpg';
+        const type = this.selectedImageFile.type || 'image/jpeg';
+        const folder = 'images/tracks';
+
+        const presign = await firstValueFrom(this.contentService.getPresignedUrl(ext, type, folder));
+        const uploadResponse = await fetch(presign.uploadUrl, {
+          method: 'PUT',
+          body: this.selectedImageFile,
+          headers: {
+            'Content-Type': type,
+          },
+        });
+
+        if (!uploadResponse.ok) {
+          throw new Error('S3 track image upload failed');
+        }
+        finalImageUrl = presign.uploadUrl.split('?')[0];
+      }
+
+      await firstValueFrom(
+        this.contentService.updateTrack(this.track.trackId, {
+          title,
+          artistIds,
+          genreIds,
+          albumId: this.editForm.albumId.trim() || undefined,
+          imageUrl: finalImageUrl,
+        })
+      );
+
+      this.runInUi(() => {
+        this.track = {
+          ...this.track,
+          title,
+          artistIds,
+          genreIds,
+          albumId: this.editForm.albumId.trim() || undefined,
+          imageUrl: finalImageUrl,
+        };
+        this.syncArtistNames();
+        this.mergeGenresFromTrack();
+        this.isEditing = false;
+        this.selectedImageFile = null;
+        this.imagePreview = null;
       });
+    } catch (err) {
+      console.error('Update track failed', err);
+      this.runInUi(() => {
+        alert('Failed to update track');
+      });
+    } finally {
+      this.runInUi(() => {
+        this.saving = false;
+      });
+    }
+  }
+
+  onEditImageSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    this.selectedImageFile = file;
+
+    if (!file) {
+      this.imagePreview = null;
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      this.imagePreview = reader.result as string;
+      this.scheduleViewRefresh();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  removeEditImage() {
+    this.selectedImageFile = null;
+    this.imagePreview = null;
   }
 
   onDelete() {

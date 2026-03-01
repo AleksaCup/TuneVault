@@ -25,10 +25,11 @@ type AlbumOption = {
 })
 export class UploadTrack implements OnInit {
   selectedFile?: File;
+  selectedImageFile?: File;
+  imagePreview: string | null = null;
 
   title = '';
   selectedAlbumId = '';
-  imageUrl = '';
 
   artists: ArtistOption[] = [];
   albums: AlbumOption[] = [];
@@ -120,6 +121,23 @@ export class UploadTrack implements OnInit {
     }
   }
 
+  onImageSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) {
+      this.selectedImageFile = undefined;
+      this.imagePreview = null;
+      return;
+    }
+
+    this.selectedImageFile = file;
+    const reader = new FileReader();
+    reader.onload = () => {
+      this.imagePreview = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  }
+
   async upload() {
     if (!this.selectedFile || !this.title.trim() || this.selectedArtistIds.length === 0) {
       alert('Missing required fields: file, title, and at least one artist');
@@ -148,6 +166,30 @@ export class UploadTrack implements OnInit {
         throw new Error('S3 upload failed');
       }
 
+      let finalImageUrl: string | undefined = undefined;
+      if (this.selectedImageFile) {
+        const imageExtension = this.selectedImageFile.name.split('.').pop() || 'jpg';
+        const imageType = this.selectedImageFile.type || 'image/jpeg';
+        const imageFolder = 'images/tracks';
+
+        const imagePresign = await firstValueFrom(
+          this.contentService.getPresignedUrl(imageExtension, imageType, imageFolder)
+        );
+        const imageUploadResponse = await fetch(imagePresign.uploadUrl, {
+          method: 'PUT',
+          body: this.selectedImageFile,
+          headers: {
+            'Content-Type': imageType,
+          },
+        });
+
+        if (!imageUploadResponse.ok) {
+          throw new Error('S3 image upload failed');
+        }
+
+        finalImageUrl = imagePresign.uploadUrl.split('?')[0];
+      }
+
       await firstValueFrom(
         this.contentService.completeUpload({
           title: this.title.trim(),
@@ -155,7 +197,7 @@ export class UploadTrack implements OnInit {
           artistIds: this.selectedArtistIds,
           genreIds,
           albumId: this.selectedAlbumId || undefined,
-          imageUrl: this.imageUrl.trim() || undefined,
+          imageUrl: finalImageUrl,
           filename: this.selectedFile.name,
           fileType: contentType,
           fileSize: this.selectedFile.size,
@@ -168,11 +210,12 @@ export class UploadTrack implements OnInit {
 
       this.title = '';
       this.selectedAlbumId = '';
-      this.imageUrl = '';
       this.selectedArtistIds = [];
       this.selectedGenreIds = [];
       this.customGenreInput = '';
       this.selectedFile = undefined;
+      this.selectedImageFile = undefined;
+      this.imagePreview = null;
     } catch (err) {
       console.error(err);
       alert('Upload failed');

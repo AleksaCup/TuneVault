@@ -48,7 +48,6 @@ export class AdminHomeDashboard implements OnInit {
   trackForm = {
     title: '',
     albumId: '',
-    imageUrl: '',
   };
 
   selectedAlbumArtistIds: string[] = [];
@@ -62,6 +61,8 @@ export class AdminHomeDashboard implements OnInit {
   customTrackGenreInput = '';
 
   selectedTrackAudioFile: File | null = null;
+  selectedTrackImageFile: File | null = null;
+  trackImagePreview: string | null = null;
 
 
   loading = false;
@@ -307,6 +308,8 @@ getArtistNames(artistIds: unknown) {
     this.customAlbumGenreInput = '';
     this.customTrackGenreInput = '';
     this.selectedTrackAudioFile = null;
+    this.selectedTrackImageFile = null;
+    this.trackImagePreview = null;
     this.artistForm = {
       name: '',
       biography: '',
@@ -320,7 +323,6 @@ getArtistNames(artistIds: unknown) {
     this.trackForm = {
       title: '',
       albumId: '',
-      imageUrl: '',
     };
   }
 
@@ -464,6 +466,29 @@ getArtistNames(artistIds: unknown) {
     this.selectedTrackAudioFile = input.files?.[0] ?? null;
   }
 
+  onTrackImageSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    this.selectedTrackImageFile = file;
+
+    if (!file) {
+      this.trackImagePreview = null;
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      this.trackImagePreview = reader.result as string;
+      this.cdr.detectChanges();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  removeTrackImage() {
+    this.selectedTrackImageFile = null;
+    this.trackImagePreview = null;
+  }
+
   async onSubmitTrack() {
     if (!this.selectedTrackAudioFile || !this.trackForm.title.trim() || this.selectedTrackArtistIds.length === 0) {
       alert('Title, at least one artist and audio file are required.');
@@ -488,6 +513,27 @@ getArtistNames(artistIds: unknown) {
 
       if (!uploadResponse.ok) throw new Error('S3 upload failed');
 
+      let finalTrackImageUrl: string | undefined = undefined;
+      if (this.selectedTrackImageFile) {
+        const imageExt = this.selectedTrackImageFile.name.split('.').pop() || 'jpg';
+        const imageType = this.selectedTrackImageFile.type || 'image/jpeg';
+        const imageFolder = 'images/tracks';
+        const imagePresign = await firstValueFrom(
+          this.contentService.getPresignedUrl(imageExt, imageType, imageFolder)
+        );
+
+        const imageUploadResponse = await fetch(imagePresign.uploadUrl, {
+          method: 'PUT',
+          body: this.selectedTrackImageFile,
+          headers: {
+            'Content-Type': imageType,
+          },
+        });
+
+        if (!imageUploadResponse.ok) throw new Error('S3 track image upload failed');
+        finalTrackImageUrl = imagePresign.uploadUrl.split('?')[0];
+      }
+
       await firstValueFrom(
         this.contentService.completeUpload({
           title: this.trackForm.title.trim(),
@@ -495,7 +541,7 @@ getArtistNames(artistIds: unknown) {
           artistIds: this.selectedTrackArtistIds,
           genreIds: this.selectedTrackGenreIds,
           albumId: this.trackForm.albumId || undefined,
-          imageUrl: this.trackForm.imageUrl.trim() || undefined,
+          imageUrl: finalTrackImageUrl,
           filename: this.selectedTrackAudioFile.name,
           fileType: contentType,
           fileSize: this.selectedTrackAudioFile.size,
