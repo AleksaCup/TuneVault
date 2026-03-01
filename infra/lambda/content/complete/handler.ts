@@ -1,10 +1,11 @@
 import { DynamoDBClient, PutItemCommand } from "@aws-sdk/client-dynamodb";
 import { APIGatewayProxyHandlerV2 } from "aws-lambda";
 import { randomUUID } from "crypto";
-import { SNS } from "aws-sdk";
+import { SNS, SQS } from "aws-sdk";
 
 const ddb = new DynamoDBClient({});
 const sns = new SNS();
+const sqs = new SQS();
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "http://localhost:4200",
@@ -122,6 +123,41 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
         Item: trackItem,
       })
     );
+
+    const transcriptionTable = process.env.TRANSCRIPTIONS_TABLE;
+    const transcriptionQueueUrl = process.env.TRANSCRIPTION_REQUESTS_QUEUE_URL;
+    if (transcriptionTable && transcriptionQueueUrl) {
+      try {
+        await ddb.send(
+          new PutItemCommand({
+            TableName: transcriptionTable,
+            Item: {
+              contentId: { S: contentId },
+              trackId: { S: trackId },
+              s3Key: { S: String(s3Key) },
+              status: { S: "PENDING" },
+              attempts: { N: "0" },
+              createdAt: { S: now },
+              updatedAt: { S: now },
+            },
+          })
+        );
+
+        await sqs
+          .sendMessage({
+            QueueUrl: transcriptionQueueUrl,
+            MessageBody: JSON.stringify({
+              contentId,
+              trackId,
+              s3Key: String(s3Key),
+            }),
+          })
+          .promise();
+      } catch (transcriptionError) {
+        // Transcription dispatch should not block successful publishing/streaming.
+        console.error("Failed to schedule transcription job", transcriptionError);
+      }
+    }
 
     const topicArn = process.env.NEW_CONTENT_TOPIC_ARN;
     if (topicArn) {

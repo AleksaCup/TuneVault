@@ -11,6 +11,8 @@ import * as sns from "aws-cdk-lib/aws-sns";
 import * as snsSubscriptions from "aws-cdk-lib/aws-sns-subscriptions";
 import * as sqs from "aws-cdk-lib/aws-sqs";
 import * as eventSources from "aws-cdk-lib/aws-lambda-event-sources";
+import * as sfn from "aws-cdk-lib/aws-stepfunctions";
+import * as tasks from "aws-cdk-lib/aws-stepfunctions-tasks";
 import * as path from "path";
 import {RemovalPolicy} from "aws-cdk-lib";
 
@@ -305,6 +307,19 @@ export class InfraStack extends cdk.Stack {
       removalPolicy: RemovalPolicy.DESTROY,
     });
 
+    const ratingsTable = new dynamodb.Table(this, "RatingsTable", {
+      partitionKey: { name: "contentId", type: dynamodb.AttributeType.STRING },
+      sortKey: { name: "userId", type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const transcriptionsTable = new dynamodb.Table(this, "TranscriptionsTable", {
+      partitionKey: { name: "contentId", type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
     //za pronalazenje svih korisnika koji prate neki content
     subscriptionsTable.addGlobalSecondaryIndex({
       indexName: 'ContentIndex',
@@ -335,6 +350,210 @@ export class InfraStack extends cdk.Stack {
 
 
     subscriptionsTable.grantReadData(getSubscriptionsLambda);
+
+    const getRatingLambda = new nodejs.NodejsFunction(this, "GetRatingLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/ratings/get/handler.ts"),
+      handler: "handler",
+      environment: {
+        RATINGS_TABLE: ratingsTable.tableName,
+      },
+    });
+
+    const upsertRatingLambda = new nodejs.NodejsFunction(this, "UpsertRatingLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/ratings/upsert/handler.ts"),
+      handler: "handler",
+      environment: {
+        RATINGS_TABLE: ratingsTable.tableName,
+      },
+    });
+
+    const deleteRatingLambda = new nodejs.NodejsFunction(this, "DeleteRatingLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/ratings/delete/handler.ts"),
+      handler: "handler",
+      environment: {
+        RATINGS_TABLE: ratingsTable.tableName,
+      },
+    });
+
+    const transcriptionRequestsDlq = new sqs.Queue(this, "TranscriptionRequestsDlq", {
+      retentionPeriod: cdk.Duration.days(14),
+    });
+
+    const transcriptionRequestsQueue = new sqs.Queue(this, "TranscriptionRequestsQueue", {
+      visibilityTimeout: cdk.Duration.minutes(2),
+      deadLetterQueue: {
+        queue: transcriptionRequestsDlq,
+        maxReceiveCount: 5,
+      },
+    });
+
+    const transcriptionStartLambda = new nodejs.NodejsFunction(this, "TranscriptionStartLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/transcription/start/handler.ts"),
+      handler: "handler",
+    });
+
+    const transcriptionWorkflowPrepareLambda = new nodejs.NodejsFunction(
+      this,
+      "TranscriptionWorkflowPrepareLambda",
+      {
+        runtime: lambda.Runtime.NODEJS_18_X,
+        entry: path.join(__dirname, "../lambda/transcription/workflowPrepare/handler.ts"),
+        handler: "handler",
+        environment: {
+          TRANSCRIPTIONS_TABLE: transcriptionsTable.tableName,
+          CONTENT_TABLE: contentTable.tableName,
+          BUCKET_NAME: contentBucket.bucketName,
+          MAX_TRANSCRIPTION_ATTEMPTS: "3",
+          TRANSCRIPTION_LANGUAGE_CODE: "en-US",
+        },
+      }
+    );
+
+    const transcriptionWorkflowCompleteLambda = new nodejs.NodejsFunction(
+      this,
+      "TranscriptionWorkflowCompleteLambda",
+      {
+        runtime: lambda.Runtime.NODEJS_18_X,
+        entry: path.join(__dirname, "../lambda/transcription/workflowComplete/handler.ts"),
+        handler: "handler",
+        environment: {
+          TRANSCRIPTIONS_TABLE: transcriptionsTable.tableName,
+        },
+      }
+    );
+
+    const transcriptionWorkflowHandleFailureLambda = new nodejs.NodejsFunction(
+      this,
+      "TranscriptionWorkflowHandleFailureLambda",
+      {
+        runtime: lambda.Runtime.NODEJS_18_X,
+        entry: path.join(__dirname, "../lambda/transcription/workflowHandleFailure/handler.ts"),
+        handler: "handler",
+        environment: {
+          TRANSCRIPTIONS_TABLE: transcriptionsTable.tableName,
+          MAX_TRANSCRIPTION_ATTEMPTS: "3",
+        },
+      }
+    );
+
+    const transcriptionPrepareTask = new tasks.LambdaInvoke(this, "TranscriptionPrepareTask", {
+      lambdaFunction: transcriptionWorkflowPrepareLambda,
+      payloadResponseOnly: true,
+    });
+
+    const startTranscriptionJobTask = new tasks.CallAwsService(this, "StartTranscriptionJobTask", {
+      service: "transcribe",
+      action: "startTranscriptionJob",
+      iamResources: ["*"],
+      parameters: {
+        TranscriptionJobName: sfn.JsonPath.stringAt("$.jobName"),
+        LanguageCode: sfn.JsonPath.stringAt("$.languageCode"),
+        Media: {
+          MediaFileUri: sfn.JsonPath.stringAt("$.mediaFileUri"),
+        },
+      },
+      resultPath: sfn.JsonPath.DISCARD,
+    });
+
+    const waitForTranscriptionTask = new sfn.Wait(this, "WaitForTranscriptionTask", {
+      time: sfn.WaitTime.duration(cdk.Duration.seconds(20)),
+    });
+
+    const getTranscriptionJobTask = new tasks.CallAwsService(this, "GetTranscriptionJobTask", {
+      service: "transcribe",
+      action: "getTranscriptionJob",
+      iamResources: ["*"],
+      parameters: {
+        TranscriptionJobName: sfn.JsonPath.stringAt("$.jobName"),
+      },
+      resultPath: "$.jobResult",
+    });
+
+    const transcriptionCompleteTask = new tasks.LambdaInvoke(this, "TranscriptionCompleteTask", {
+      lambdaFunction: transcriptionWorkflowCompleteLambda,
+      payloadResponseOnly: true,
+    });
+
+    const transcriptionHandleFailureTask = new tasks.LambdaInvoke(
+      this,
+      "TranscriptionHandleFailureTask",
+      {
+        lambdaFunction: transcriptionWorkflowHandleFailureLambda,
+        payloadResponseOnly: true,
+      }
+    );
+
+    const shouldRestartAfterFailureChoice = new sfn.Choice(
+      this,
+      "ShouldRestartTranscriptionAfterFailure"
+    )
+      .when(sfn.Condition.booleanEquals("$.shouldRetry", true), transcriptionPrepareTask)
+      .otherwise(new sfn.Succeed(this, "StopAfterFinalFailure"));
+
+    const transcriptionFailureFlow = transcriptionHandleFailureTask.next(
+      shouldRestartAfterFailureChoice
+    );
+
+    startTranscriptionJobTask.addCatch(transcriptionFailureFlow, {
+      resultPath: "$.taskError",
+    });
+
+    getTranscriptionJobTask.addCatch(transcriptionFailureFlow, {
+      resultPath: "$.taskError",
+    });
+
+    const transcriptionStatusChoice = new sfn.Choice(this, "TranscriptionStatusChoice")
+      .when(
+        sfn.Condition.stringEquals(
+          "$.jobResult.TranscriptionJob.TranscriptionJobStatus",
+          "COMPLETED"
+        ),
+        transcriptionCompleteTask
+      )
+      .when(
+        sfn.Condition.stringEquals(
+          "$.jobResult.TranscriptionJob.TranscriptionJobStatus",
+          "FAILED"
+        ),
+        transcriptionFailureFlow
+      )
+      .otherwise(waitForTranscriptionTask);
+
+    const shouldStartTranscriptionChoice = new sfn.Choice(this, "ShouldStartTranscription")
+      .when(
+        sfn.Condition.booleanEquals("$.shouldProceed", true),
+        startTranscriptionJobTask.next(waitForTranscriptionTask)
+      )
+      .otherwise(new sfn.Succeed(this, "SkipTranscriptionExecution"));
+
+    transcriptionPrepareTask.next(shouldStartTranscriptionChoice);
+    waitForTranscriptionTask.next(getTranscriptionJobTask).next(transcriptionStatusChoice);
+
+    const transcriptionStateMachine = new sfn.StateMachine(this, "TranscriptionStateMachine", {
+      timeout: cdk.Duration.minutes(30),
+      definitionBody: sfn.DefinitionBody.fromChainable(transcriptionPrepareTask),
+    });
+
+    transcriptionStartLambda.addEnvironment(
+      "TRANSCRIPTION_STATE_MACHINE_ARN",
+      transcriptionStateMachine.stateMachineArn
+    );
+
+    const getLyricsLambda = new nodejs.NodejsFunction(this, "GetLyricsLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/transcription/getLyrics/handler.ts"),
+      handler: "handler",
+      environment: {
+        TRANSCRIPTIONS_TABLE: transcriptionsTable.tableName,
+        TRACKS_TABLE: tracksTable.tableName,
+        CONTENT_TABLE: contentTable.tableName,
+        TRANSCRIPTION_REQUESTS_QUEUE_URL: transcriptionRequestsQueue.queueUrl,
+      },
+    });
 
     const newContentTopic = new sns.Topic(this, "NewContentTopic", {
       displayName: "TuneVault new content topic",
@@ -415,6 +634,8 @@ export class InfraStack extends cdk.Stack {
         TRACKS_TABLE: tracksTable.tableName,
         BUCKET_NAME: contentBucket.bucketName,
         NEW_CONTENT_TOPIC_ARN: newContentTopic.topicArn,
+        TRANSCRIPTIONS_TABLE: transcriptionsTable.tableName,
+        TRANSCRIPTION_REQUESTS_QUEUE_URL: transcriptionRequestsQueue.queueUrl,
       },
     });
 
@@ -617,8 +838,22 @@ export class InfraStack extends cdk.Stack {
     albumsTable.grantReadWriteData(deleteAlbumLambda);
     tracksTable.grantReadWriteData(deleteAlbumLambda);
     subscriptionsTable.grantReadData(notificationsFanoutLambda);
+    ratingsTable.grantReadData(getRatingLambda);
+    ratingsTable.grantReadWriteData(upsertRatingLambda);
+    ratingsTable.grantReadWriteData(deleteRatingLambda);
+    transcriptionsTable.grantReadWriteData(completeLambda);
+    transcriptionsTable.grantReadWriteData(transcriptionWorkflowPrepareLambda);
+    transcriptionsTable.grantReadWriteData(transcriptionWorkflowCompleteLambda);
+    transcriptionsTable.grantReadWriteData(transcriptionWorkflowHandleFailureLambda);
+    transcriptionsTable.grantReadWriteData(getLyricsLambda);
+    tracksTable.grantReadData(getLyricsLambda);
+    contentTable.grantReadData(getLyricsLambda);
+    contentTable.grantReadData(transcriptionWorkflowPrepareLambda);
     newContentTopic.grantPublish(completeLambda);
     emailNotificationsTopic.grantPublish(notificationsFanoutLambda);
+    transcriptionRequestsQueue.grantSendMessages(completeLambda);
+    transcriptionRequestsQueue.grantSendMessages(getLyricsLambda);
+    transcriptionStateMachine.grantStartExecution(transcriptionStartLambda);
 
     notificationsFanoutLambda.addToRolePolicy(
       new iam.PolicyStatement({
@@ -639,6 +874,9 @@ export class InfraStack extends cdk.Stack {
     );
     sendNotificationEmailLambda.addEventSource(
       new eventSources.SqsEventSource(emailNotificationsQueue, { batchSize: 10 })
+    );
+    transcriptionStartLambda.addEventSource(
+      new eventSources.SqsEventSource(transcriptionRequestsQueue, { batchSize: 1 })
     );
 
 
@@ -715,6 +953,26 @@ export class InfraStack extends cdk.Stack {
     });
 
     // stream
+    const contentRating = contentById.addResource("rating");
+    contentRating.addMethod("GET", new apigw.LambdaIntegration(getRatingLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+    contentRating.addMethod("PUT", new apigw.LambdaIntegration(upsertRatingLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+    contentRating.addMethod("DELETE", new apigw.LambdaIntegration(deleteRatingLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+    const contentLyrics = contentById.addResource("lyrics");
+    contentLyrics.addMethod("GET", new apigw.LambdaIntegration(getLyricsLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
     const contentStream = contentById.addResource("stream");
     contentStream.addMethod("GET", new apigw.LambdaIntegration(getStreamLambda), {
       authorizer: cognitoAuthorizer,

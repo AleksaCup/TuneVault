@@ -45,6 +45,27 @@ export type DiscoverTrackDTO = {
   createdAt?: string;
 };
 
+export type RatingSummaryDto = {
+  dislikeCount: number;
+  likeCount: number;
+  loveCount: number;
+  total: number;
+  weightedScore: number;
+};
+
+export type RatingResponseDto = {
+  summary: RatingSummaryDto;
+  userRatingId: number | null;
+};
+
+export type LyricsResponseDto = {
+  status: string;
+  transcriptText: string;
+  attempts: number;
+  updatedAt: string | null;
+  lastError: string | null;
+};
+
 @Injectable({ providedIn: 'root' })
 export class ContentService {
   private readonly baseUrl = environment.apiUrl;
@@ -168,6 +189,22 @@ export class ContentService {
   // stream
   getStreamUrl(id: string): Observable<{ streamUrl: string }> {
     return this.http.get<{ streamUrl: string }>(`${this.baseUrl}/content/${id}/stream`);
+  }
+
+  getRatings(id: string): Observable<RatingResponseDto> {
+    return this.http.get<RatingResponseDto>(`${this.baseUrl}/content/${id}/rating`);
+  }
+
+  setRating(id: string, ratingId: number): Observable<{ success: boolean; ratingId: number }> {
+    return this.http.put<{ success: boolean; ratingId: number }>(`${this.baseUrl}/content/${id}/rating`, { ratingId });
+  }
+
+  clearRating(id: string): Observable<{ success: boolean }> {
+    return this.http.delete<{ success: boolean }>(`${this.baseUrl}/content/${id}/rating`);
+  }
+
+  getLyrics(id: string): Observable<LyricsResponseDto> {
+    return this.http.get<LyricsResponseDto>(`${this.baseUrl}/content/${id}/lyrics`);
   }
 
   getIdTokenClaims() {

@@ -19,7 +19,7 @@
 
     <div class="flex flex-col items-center text-center">
       <div class="relative group mb-10">
-        <img [src]="track.imageUrl || 'assets/default-song.png'"
+        <img [src]="track.imageUrl || 'assets/sound.png'"
              class="w-80 h-80 object-cover rounded-[3rem] shadow-[0_0_50px_rgba(16,185,129,0.1)] group-hover:scale-[1.02] transition-transform duration-700">
 
         <button class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
@@ -29,7 +29,7 @@
         </button>
       </div>
 
-      <h1 class="text-5xl font-black tracking-tighter mb-4">{{track.title}}</h1>
+      <h1 class="text-5xl font-black tracking-tighter mb-4">{{ track.title || 'Untitled track' }}</h1>
       <p class="text-2xl text-zinc-400 font-light mb-8">
         by <span class="text-emerald-500 font-medium">{{ artistNames.join(', ') || 'Unknown artist' }}</span>
       </p>
@@ -37,6 +37,87 @@
       <div class="w-full max-w-xl mt-4 mb-8">
         <audio *ngIf="streamUrl" [src]="streamUrl" controls class="w-full"></audio>
         <p *ngIf="loadingStream" class="text-zinc-400 text-sm mt-2">Loading audio...</p>
+        <p *ngIf="!loadingStream && streamError" class="text-red-400 text-sm mt-2">{{ streamError }}</p>
+      </div>
+
+      <div class="w-full max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 mb-8">
+        <div class="flex items-center justify-between gap-4 mb-4">
+          <h2 class="text-sm font-bold uppercase tracking-[0.2em] text-zinc-300">Rate This Track</h2>
+          @if (loadingRatings) {
+            <span class="text-xs text-zinc-500">Loading...</span>
+          } @else {
+            <span class="text-xs text-zinc-500">Score: {{ ratingSummary.weightedScore }} / 3</span>
+          }
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+          <button
+            type="button"
+            (click)="setRating(1)"
+            [disabled]="savingRating"
+            [ngClass]="userRatingId === 1 ? 'border-red-500/60 bg-red-500/15 text-red-300' : 'border-zinc-700 bg-zinc-800 text-zinc-200 hover:border-red-500/50'"
+            class="rounded-xl border px-4 py-3 text-sm font-semibold transition"
+          >
+            Dislike · {{ ratingSummary.dislikeCount }}
+          </button>
+          <button
+            type="button"
+            (click)="setRating(2)"
+            [disabled]="savingRating"
+            [ngClass]="userRatingId === 2 ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300' : 'border-zinc-700 bg-zinc-800 text-zinc-200 hover:border-emerald-500/50'"
+            class="rounded-xl border px-4 py-3 text-sm font-semibold transition"
+          >
+            Like · {{ ratingSummary.likeCount }}
+          </button>
+          <button
+            type="button"
+            (click)="setRating(3)"
+            [disabled]="savingRating"
+            [ngClass]="userRatingId === 3 ? 'border-pink-500/60 bg-pink-500/15 text-pink-300' : 'border-zinc-700 bg-zinc-800 text-zinc-200 hover:border-pink-500/50'"
+            class="rounded-xl border px-4 py-3 text-sm font-semibold transition"
+          >
+            Love · {{ ratingSummary.loveCount }}
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <p class="text-xs text-zinc-500">Total ratings: {{ ratingSummary.total }}</p>
+          <button
+            type="button"
+            (click)="clearRating()"
+            [disabled]="savingRating || userRatingId === null"
+            class="text-xs text-zinc-400 hover:text-white disabled:opacity-40 transition"
+          >
+            Clear my rating
+          </button>
+        </div>
+      </div>
+
+      <div class="w-full max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 mb-8 text-left">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold uppercase tracking-[0.2em] text-zinc-300">Lyrics</h2>
+          <span
+            [ngClass]="lyricsStatus === 'COMPLETED' ? 'text-emerald-400' : lyricsStatus === 'FAILED' ? 'text-red-400' : 'text-zinc-500'"
+            class="text-xs"
+          >
+            {{ getLyricsStatusLabel() }}
+          </span>
+        </div>
+
+        @if (loadingLyrics) {
+          <p class="text-sm text-zinc-500">Loading lyrics...</p>
+        } @else if (lyricsStatus === 'COMPLETED' && lyricsText.trim().length > 0) {
+          <p class="text-sm leading-7 text-zinc-200 whitespace-pre-wrap">{{ lyricsText }}</p>
+        } @else if (lyricsStatus === 'FAILED') {
+          <p class="text-sm text-red-400">Lyrics processing failed after {{ lyricsAttempts }} attempts.</p>
+          @if (lyricsLastError) {
+            <p class="text-xs text-zinc-500 mt-2">{{ getLyricsFailureMessage() }}</p>
+          }
+        } @else {
+          <p class="text-sm text-zinc-500">
+            Lyrics are being processed. You can listen to the song immediately while transcription runs in background.
+          </p>
+        }
       </div>
 
       @if (isEditing) {
