@@ -46,12 +46,12 @@ export class Register {
 
     if (!this.firstName.trim() || !this.lastName.trim() || !this.birthdate.trim() ||
       !this.username.trim() || !this.email.trim() || !this.password) {
-      this.error = 'Popuni sva obavezna polja.';
+      this.error = 'Please fill in all required fields.';
       return;
     }
 
     if (this.password !== this.confirmPassword) {
-      this.error = 'Lozinke se ne poklapaju.';
+      this.error = 'Passwords do not match.';
       return;
     }
 
@@ -63,12 +63,12 @@ export class Register {
       );
 
       if (!availability.emailAvailable) {
-        this.error = 'Email adresa već postoji.';
+        this.error = 'Email address already exists.';
         return;
       }
 
       if (!availability.usernameAvailable) {
-        this.error = 'Korisničko ime već postoji.';
+        this.error = 'Username already exists.';
         return;
       }
 

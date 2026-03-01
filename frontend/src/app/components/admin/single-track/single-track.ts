@@ -2,10 +2,11 @@ import { ChangeDetectorRef, Component, NgZone, OnDestroy, OnInit } from '@angula
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
 import { Track } from '../../../models';
 import { ContentService } from '../../../services/content.service';
 import { ArtistService } from '../../../services/artists.service';
-import { firstValueFrom } from 'rxjs';
+import { OfflineAudioService, OfflineTrackRecord } from '../../../services/offline-audio.service';
 
 type ArtistOption = {
   artistId: string;
@@ -37,6 +38,13 @@ export class SingleTrack implements OnInit, OnDestroy {
   streamUrl = '';
   loadingStream = false;
   streamError = '';
+
+  offlineBusy = false;
+  offlineError = '';
+  offlineAvailable = false;
+  offlineSavedAt: string | null = null;
+  usingOfflineSource = false;
+
   loadingRatings = false;
   savingRating = false;
   loadingLyrics = false;
@@ -54,7 +62,7 @@ export class SingleTrack implements OnInit, OnDestroy {
   customGenreInput = '';
   selectedImageFile: File | null = null;
   imagePreview: string | null = null;
-  lyricsStatus: string = 'NOT_STARTED';
+  lyricsStatus = 'NOT_STARTED';
   lyricsText = '';
   lyricsAttempts = 0;
   lyricsLastError = '';
@@ -70,6 +78,7 @@ export class SingleTrack implements OnInit, OnDestroy {
 
   private lyricsPollTimeoutId: number | null = null;
   private viewRefreshTimerId: number | null = null;
+  private offlineObjectUrl: string | null = null;
   private destroyed = false;
 
   editForm = {
@@ -84,6 +93,7 @@ export class SingleTrack implements OnInit, OnDestroy {
     private route: ActivatedRoute,
     private contentService: ContentService,
     private artistService: ArtistService,
+    private offlineAudio: OfflineAudioService,
     private cdr: ChangeDetectorRef,
     private ngZone: NgZone,
     private router: Router,
@@ -120,9 +130,9 @@ export class SingleTrack implements OnInit, OnDestroy {
           this.mergeGenresFromTrack();
 
           this.loading = false;
-          this.loadStream();
           this.loadRatings();
           this.loadLyrics();
+          void this.loadPreferredAudioSource();
         });
       },
       error: (err) => {
@@ -137,6 +147,8 @@ export class SingleTrack implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroyed = true;
     this.stopLyricsPolling();
+    this.revokeOfflineObjectUrl();
+
     if (this.viewRefreshTimerId !== null) {
       window.clearTimeout(this.viewRefreshTimerId);
       this.viewRefreshTimerId = null;
@@ -177,6 +189,7 @@ export class SingleTrack implements OnInit, OnDestroy {
     this.runInUi(() => {
       this.saving = true;
     });
+
     try {
       let finalImageUrl = this.editForm.imageUrl.trim() || undefined;
 
@@ -197,6 +210,7 @@ export class SingleTrack implements OnInit, OnDestroy {
         if (!uploadResponse.ok) {
           throw new Error('S3 track image upload failed');
         }
+
         finalImageUrl = presign.uploadUrl.split('?')[0];
       }
 
@@ -279,13 +293,14 @@ export class SingleTrack implements OnInit, OnDestroy {
   loadStream() {
     const id = this.getPrimaryContentId();
     if (!id) return;
+
     this.loadingStream = true;
     this.streamError = '';
 
     this.contentService.getStreamUrl(id).subscribe({
       next: (res) => {
         this.runInUi(() => {
-          this.streamUrl = res.streamUrl;
+          this.setRemoteStreamUrl(res.streamUrl);
           this.loadingStream = false;
           this.streamError = '';
         });
@@ -294,10 +309,91 @@ export class SingleTrack implements OnInit, OnDestroy {
         this.runInUi(() => {
           console.error('Failed to load stream URL', err);
           this.loadingStream = false;
-          this.streamError = 'Audio stream trenutno nije dostupan.';
+          this.streamError = 'Audio stream is currently unavailable.';
         });
       },
     });
+  }
+
+  async toggleOfflineAvailability() {
+    const trackKey = this.getTrackStorageKey();
+    if (!trackKey || this.offlineBusy) return;
+
+    this.offlineBusy = true;
+    this.offlineError = '';
+
+    try {
+      if (this.offlineAvailable) {
+        await this.offlineAudio.remove(trackKey);
+        this.runInUi(() => {
+          this.offlineAvailable = false;
+          this.offlineSavedAt = null;
+          if (this.usingOfflineSource) {
+            this.loadStream();
+          }
+        });
+        return;
+      }
+
+      const audioBlob = await this.fetchAudioBlob();
+      const mimeType = audioBlob.type || 'audio/mpeg';
+      const fileName = this.buildDownloadFileName(mimeType);
+      const now = new Date().toISOString();
+
+      const record: OfflineTrackRecord = {
+        trackKey,
+        contentId: this.getPrimaryContentId(),
+        title: this.track.title || 'Untitled track',
+        fileName,
+        mimeType,
+        size: audioBlob.size,
+        savedAt: now,
+        blob: audioBlob,
+      };
+
+      await this.offlineAudio.put(record);
+
+      this.runInUi(() => {
+        this.offlineAvailable = true;
+        this.offlineSavedAt = now;
+        this.setOfflineStreamBlob(audioBlob);
+      });
+    } catch (err) {
+      console.error('Failed to change offline state', err);
+      this.runInUi(() => {
+        this.offlineError = 'Offline cache failed. Check browser storage permissions.';
+      });
+    } finally {
+      this.runInUi(() => {
+        this.offlineBusy = false;
+      });
+    }
+  }
+
+  async downloadTrackFile() {
+    if (this.offlineBusy) return;
+
+    this.offlineBusy = true;
+    this.offlineError = '';
+
+    try {
+      const trackKey = this.getTrackStorageKey();
+      const cached = trackKey ? await this.offlineAudio.get(trackKey) : null;
+      const blob = cached?.blob ?? (await this.fetchAudioBlob());
+      const mimeType = blob.type || cached?.mimeType || 'audio/mpeg';
+      const fileName = cached?.fileName || this.buildDownloadFileName(mimeType);
+
+      this.triggerBrowserDownload(blob, fileName);
+    } catch (err) {
+      console.error('Failed to download track file', err);
+      this.runInUi(() => {
+        this.offlineError = 'Download failed. Please try again.';
+      });
+    } finally {
+      this.runInUi(() => {
+        this.offlineBusy = false;
+      });
+    }
   }
 
   loadRatings() {
@@ -315,8 +411,7 @@ export class SingleTrack implements OnInit, OnDestroy {
             total: Number(res.summary?.total ?? 0),
             weightedScore: Number(res.summary?.weightedScore ?? 0),
           };
-          this.userRatingId =
-            typeof res.userRatingId === 'number' ? res.userRatingId : null;
+          this.userRatingId = typeof res.userRatingId === 'number' ? res.userRatingId : null;
           this.loadingRatings = false;
         });
       },
@@ -411,7 +506,7 @@ export class SingleTrack implements OnInit, OnDestroy {
     }
 
     if (raw.includes('needs a subscription for the service')) {
-      return 'Amazon Transcribe nije aktiviran za ovaj AWS nalog/region.';
+      return 'Amazon Transcribe is not enabled for this AWS account/region.';
     }
 
     return raw;
@@ -423,18 +518,6 @@ export class SingleTrack implements OnInit, OnDestroy {
     if (this.lyricsStatus === 'IN_PROGRESS') return 'Transcribing...';
     if (this.lyricsStatus === 'PENDING') return 'Queued for transcription...';
     return 'Lyrics not available yet';
-  }
-
-  private scheduleLyricsPolling() {
-    this.stopLyricsPolling();
-    this.lyricsPollTimeoutId = window.setTimeout(() => this.loadLyrics(), 8000);
-  }
-
-  private stopLyricsPolling() {
-    if (this.lyricsPollTimeoutId !== null) {
-      window.clearTimeout(this.lyricsPollTimeoutId);
-      this.lyricsPollTimeoutId = null;
-    }
   }
 
   onEditArtistToggle(artistId: string, checked: boolean) {
@@ -480,6 +563,18 @@ export class SingleTrack implements OnInit, OnDestroy {
     }
 
     this.customGenreInput = '';
+  }
+
+  private scheduleLyricsPolling() {
+    this.stopLyricsPolling();
+    this.lyricsPollTimeoutId = window.setTimeout(() => this.loadLyrics(), 8000);
+  }
+
+  private stopLyricsPolling() {
+    if (this.lyricsPollTimeoutId !== null) {
+      window.clearTimeout(this.lyricsPollTimeoutId);
+      this.lyricsPollTimeoutId = null;
+    }
   }
 
   private seedEditForm() {
@@ -577,6 +672,107 @@ export class SingleTrack implements OnInit, OnDestroy {
 
   private getPrimaryContentId(): string {
     return (this.track.contentId || this.track.trackId || '').trim();
+  }
+
+  private getTrackStorageKey(): string {
+    return (this.track.trackId || this.track.contentId || '').trim();
+  }
+
+  private async loadPreferredAudioSource(): Promise<void> {
+    this.loadingStream = true;
+    this.streamError = '';
+    this.offlineError = '';
+
+    try {
+      const trackKey = this.getTrackStorageKey();
+      if (trackKey) {
+        const cached = await this.offlineAudio.get(trackKey);
+        if (cached?.blob) {
+          this.runInUi(() => {
+            this.offlineAvailable = true;
+            this.offlineSavedAt = cached.savedAt ?? null;
+            this.setOfflineStreamBlob(cached.blob);
+            this.loadingStream = false;
+            this.streamError = '';
+          });
+          return;
+        }
+      }
+
+      this.runInUi(() => {
+        this.offlineAvailable = false;
+        this.offlineSavedAt = null;
+      });
+      this.loadStream();
+    } catch (err) {
+      console.error('Failed to initialize preferred audio source', err);
+      this.loadStream();
+    }
+  }
+
+  private setOfflineStreamBlob(blob: Blob) {
+    this.revokeOfflineObjectUrl();
+    this.offlineObjectUrl = URL.createObjectURL(blob);
+    this.streamUrl = this.offlineObjectUrl;
+    this.usingOfflineSource = true;
+  }
+
+  private setRemoteStreamUrl(url: string) {
+    this.revokeOfflineObjectUrl();
+    this.streamUrl = url;
+    this.usingOfflineSource = false;
+  }
+
+  private revokeOfflineObjectUrl() {
+    if (!this.offlineObjectUrl) return;
+    URL.revokeObjectURL(this.offlineObjectUrl);
+    this.offlineObjectUrl = null;
+  }
+
+  private async fetchAudioBlob(): Promise<Blob> {
+    const id = this.getPrimaryContentId();
+    if (!id) {
+      throw new Error('Missing content id');
+    }
+
+    const streamRes = await firstValueFrom(this.contentService.getStreamUrl(id));
+    const response = await fetch(streamRes.streamUrl);
+    if (!response.ok) {
+      throw new Error(`Audio fetch failed (${response.status})`);
+    }
+    return response.blob();
+  }
+
+  private triggerBrowserDownload(blob: Blob, fileName: string) {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  private buildDownloadFileName(mimeType: string): string {
+    const safeTitle = (this.track.title || 'track')
+      .replace(/[^a-z0-9-_ ]/gi, '')
+      .trim()
+      .replace(/\s+/g, '-')
+      .toLowerCase() || 'track';
+    const extension = this.extensionFromMimeType(mimeType);
+    return `${safeTitle}.${extension}`;
+  }
+
+  private extensionFromMimeType(mimeType: string): string {
+    const type = mimeType.toLowerCase();
+    if (type.includes('mpeg')) return 'mp3';
+    if (type.includes('mp4')) return 'm4a';
+    if (type.includes('wav')) return 'wav';
+    if (type.includes('ogg')) return 'ogg';
+    if (type.includes('aac')) return 'aac';
+    return 'mp3';
   }
 
   private runInUi(fn: () => void) {

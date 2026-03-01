@@ -40,17 +40,14 @@
 
     <div class="mt-8 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6">
       @if ((oidc.isAuthenticated$ | async)?.isAuthenticated) {
-        <div class="text-sm text-zinc-300">Ulogovan si uspešno preko Cognito-a.</div>
+        <div class="text-sm text-zinc-300">You are logged in!</div>
 
         <div class="mt-4 text-sm text-zinc-400">User claims:</div>
         <pre class="mt-2 rounded-xl bg-zinc-950/40 p-4 text-xs overflow-auto border border-zinc-800">
 {{ oidc.userData$ | async | json }}
         </pre>
       } @else {
-        <p class="text-zinc-300">
-          Dobrodošao! Klikni <span class="font-semibold">Login</span> gore desno da odeš na Cognito Hosted UI,
-          a nakon uspešnog logina bićeš vraćen nazad na ovu stranicu.
-        </p>
+        <div class="text-sm text-zinc-300">Please log in to access your music library and discover new tracks.</div>
       }
     </div>
   </div>

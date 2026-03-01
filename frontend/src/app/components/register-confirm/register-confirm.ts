@@ -99,13 +99,13 @@ export class RegisterConfirm {
     this.error = '';
 
     if (!this.email.trim()) {
-      this.error = 'Nedostaje email. Vrati se na registraciju.';
+      this.error = 'Email is missing. Go back to registration.';
       return;
     }
 
     const code = this.digits.join('').trim();
     if (code.length !== 6) {
-      this.error = 'Unesi svih 6 karaktera koda.';
+      this.error = 'Enter all 6 code characters.';
       return;
     }
 

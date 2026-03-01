@@ -1,7 +1,7 @@
 <div class="min-h-screen flex items-center justify-center bg-zinc-950 text-zinc-100 px-4 py-8">
   <div class="w-full max-w-xl rounded-2xl border border-zinc-800 bg-zinc-900/60 p-8 shadow-xl">
-    <h1 class="text-2xl font-semibold">Potvrda registracije</h1>
-    <p class="mt-2 text-sm text-zinc-400">Unesi kod koji je poslat na email.</p>
+    <h1 class="text-2xl font-semibold">Confirm registration</h1>
+    <p class="mt-2 text-sm text-zinc-400">Enter the code sent to your email.</p>
 
     <div class="mt-4">
       <label class="mb-1 block text-sm">Email *</label>
@@ -36,12 +36,12 @@
       [disabled]="loading"
       class="mt-6 w-full rounded-xl bg-emerald-500 px-4 py-3 font-semibold text-zinc-950 hover:bg-emerald-400 transition disabled:opacity-60"
     >
-      {{ loading ? 'Processing...' : 'Potvrdi kod' }}
+      {{ loading ? 'Processing...' : 'Confirm code' }}
     </button>
 
     <div class="mt-6 text-sm text-zinc-400">
-      Pogrešan email ili nemaš nalog?
-      <a routerLink="/register" class="text-emerald-400 hover:text-emerald-300">Vrati se na registraciju</a>
+      Wrong email or no account?
+      <a routerLink="/register" class="text-emerald-400 hover:text-emerald-300">Go back to registration</a>
     </div>
   </div>
 </div>

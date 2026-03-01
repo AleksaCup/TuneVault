@@ -4,7 +4,7 @@ import { CognitoIdentityServiceProvider } from "aws-sdk";
 const cognito = new CognitoIdentityServiceProvider();
 
 const headers = {
-  "Access-Control-Allow-Origin": "http://localhost:4200",
+  "Access-Control-Allow-Origin": process.env.CORS_ALLOW_ORIGIN ?? "http://localhost:4200",
   "Access-Control-Allow-Headers": "Content-Type,Authorization,X-Amz-Date,X-Amz-Security-Token",
   "Access-Control-Allow-Methods": "OPTIONS,POST",
 };

@@ -38,6 +38,37 @@
         <audio *ngIf="streamUrl" [src]="streamUrl" controls class="w-full"></audio>
         <p *ngIf="loadingStream" class="text-zinc-400 text-sm mt-2">Loading audio...</p>
         <p *ngIf="!loadingStream && streamError" class="text-red-400 text-sm mt-2">{{ streamError }}</p>
+
+        <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            (click)="toggleOfflineAvailability()"
+            [disabled]="offlineBusy || loadingStream"
+            class="rounded-xl border px-4 py-2 text-xs font-bold uppercase tracking-widest transition disabled:opacity-50"
+            [ngClass]="offlineAvailable ? 'border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20' : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'"
+          >
+            {{ offlineBusy ? 'Processing...' : (offlineAvailable ? 'Remove Offline Copy' : 'Save Offline Copy') }}
+          </button>
+
+          <button
+            type="button"
+            (click)="downloadTrackFile()"
+            [disabled]="offlineBusy || loadingStream"
+            class="rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-bold uppercase tracking-widest text-zinc-200 transition hover:border-zinc-500 disabled:opacity-50"
+          >
+            {{ offlineBusy ? 'Preparing...' : 'Download File' }}
+          </button>
+        </div>
+
+        <p *ngIf="usingOfflineSource" class="text-emerald-400 text-xs mt-3">
+          Playing from offline cache
+        </p>
+        <p *ngIf="offlineAvailable && offlineSavedAt" class="text-zinc-500 text-xs mt-1">
+          Offline copy saved: {{ offlineSavedAt | date:'medium' }}
+        </p>
+        <p *ngIf="offlineError" class="text-red-400 text-xs mt-2">
+          {{ offlineError }}
+        </p>
       </div>
 
       <div class="w-full max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 mb-8">

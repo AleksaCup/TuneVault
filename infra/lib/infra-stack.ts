@@ -20,6 +20,33 @@ export class InfraStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
 
+    const parseStringArray = (value: unknown, fallback: string[]): string[] => {
+      if (Array.isArray(value)) {
+        const cleaned = value.map(String).map((v) => v.trim()).filter(Boolean);
+        return cleaned.length > 0 ? cleaned : fallback;
+      }
+      if (typeof value === "string") {
+        const cleaned = value
+          .split(",")
+          .map((v) => v.trim())
+          .filter(Boolean);
+        return cleaned.length > 0 ? cleaned : fallback;
+      }
+      return fallback;
+    };
+
+    const frontendOrigins = parseStringArray(
+      this.node.tryGetContext("frontendOrigins") ?? process.env.FRONTEND_ORIGINS,
+      ["http://localhost:4200"]
+    );
+    const primaryFrontendOrigin =
+      frontendOrigins.find((origin) => origin !== "http://localhost:4200") ??
+      frontendOrigins[0];
+    const cognitoCallbackUrls = Array.from(
+      new Set(frontendOrigins.flatMap((origin) => [origin, `${origin}/login`]))
+    );
+    const cognitoLogoutUrls = [...frontendOrigins];
+
     const userPool = new cognito.UserPool(this, "TuneVaultUserPool", {
       userPoolName: "TuneVaultUserPool",
       selfSignUpEnabled: true,
@@ -81,17 +108,12 @@ export class InfraStack extends cdk.Stack {
           cognito.OAuthScope.EMAIL,
           cognito.OAuthScope.PROFILE,
         ],
-        callbackUrls: [
-          "http://localhost:4200",
-          "http://localhost:4200/login",
-        ],
-        logoutUrls: [
-          "http://localhost:4200",
-        ],
+        callbackUrls: cognitoCallbackUrls,
+        logoutUrls: cognitoLogoutUrls,
       },
     });
 
-    const allowedOrigins = ["http://localhost:4200"];
+    const allowedOrigins = [...frontendOrigins];
     const notificationFromEmail =
       (this.node.tryGetContext("notificationFromEmail") as string | undefined) ?? "";
 
@@ -112,7 +134,7 @@ export class InfraStack extends cdk.Stack {
 
     // Ensure CORS headers are present even on auth/validation errors
     const gatewayCorsHeaders = {
-      "Access-Control-Allow-Origin": "'http://localhost:4200'",
+      "Access-Control-Allow-Origin": `'${primaryFrontendOrigin}'`,
       "Access-Control-Allow-Headers": "'Content-Type,Authorization,X-Amz-Date,X-Amz-Security-Token'",
       "Access-Control-Allow-Methods": "'GET,POST,PUT,DELETE,OPTIONS'",
     };
@@ -246,7 +268,7 @@ export class InfraStack extends cdk.Stack {
       cors: [
         {
           allowedOrigins: allowedOrigins,
-          allowedMethods: [s3.HttpMethods.PUT],
+          allowedMethods: [s3.HttpMethods.PUT, s3.HttpMethods.GET, s3.HttpMethods.HEAD],
           allowedHeaders: ['*'],
         },
       ],
@@ -1104,15 +1126,7 @@ export class InfraStack extends cdk.Stack {
     });
 
 
-    // GET /content -> list (contentTable.grantReadData)
-    // GET /content/{id} -> detail
-    // GET /content/{id}/stream -> presigned GET
-    // DELETE /content/{id} -> delete S3 + DDB
-
-
-
-    //==========Artists=================
-
+    //ARTISTS
     const getSingleArtistLambda = new nodejs.NodejsFunction(this, "GetSingleArtistLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
       entry: path.join(__dirname, "../lambda/artists/getOne/handler.ts"),
@@ -1217,5 +1231,11 @@ export class InfraStack extends cdk.Stack {
       authorizationType: apigw.AuthorizationType.COGNITO,
     });
 
+    // Central place for Lambda CORS origin configuration.
+    for (const node of this.node.findAll()) {
+      if (node instanceof lambda.Function) {
+        node.addEnvironment("CORS_ALLOW_ORIGIN", primaryFrontendOrigin);
+      }
+    }
   }
 }

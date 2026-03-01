@@ -23,7 +23,7 @@ type AvailabilityResponse = {
   providedIn: 'root',
 })
 export class AuthService {
-  private readonly hostedUiDomain = 'https://eu-central-1qxttlku3n.auth.eu-central-1.amazoncognito.com';
+  private readonly hostedUiDomain = environment.cognitoHostedUiDomain;
   private readonly baseUrl = environment.apiUrl;
   private readonly requestTimeoutMs = 15000;
 
