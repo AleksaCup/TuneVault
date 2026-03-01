@@ -4,9 +4,10 @@ import {
   DeleteCommand,
   DynamoDBDocumentClient,
   GetCommand,
-  ScanCommand,
+  QueryCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
+import { deleteDiscoveryContent } from "../../shared/discoveryIndex";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -16,14 +17,15 @@ const headers = {
   "Access-Control-Allow-Methods": "OPTIONS,DELETE",
 };
 
+function normalizeStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => String(item).trim()).filter(Boolean);
+}
+
 function parseGroups(raw: unknown): string[] {
   if (Array.isArray(raw)) return raw.map(String).map((g) => g.trim()).filter(Boolean);
   if (typeof raw !== "string") return [];
-  return raw
-    .replace(/[\[\]]/g, "")
-    .split(",")
-    .map((g) => g.trim())
-    .filter(Boolean);
+  return raw.replace(/[\[\]]/g, "").split(",").map((g) => g.trim()).filter(Boolean);
 }
 
 function isAdmin(event: any): boolean {
@@ -38,20 +40,12 @@ function isAdmin(event: any): boolean {
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   try {
     if (!isAdmin(event)) {
-      return {
-        statusCode: 403,
-        headers,
-        body: JSON.stringify({ message: "Forbidden: Admin only" }),
-      };
+      return { statusCode: 403, headers, body: JSON.stringify({ message: "Forbidden: Admin only" }) };
     }
 
     const albumId = event.pathParameters?.id;
     if (!albumId) {
-      return {
-        statusCode: 400,
-        headers,
-        body: JSON.stringify({ message: "Missing album id" }),
-      };
+      return { statusCode: 400, headers, body: JSON.stringify({ message: "Missing album id" }) };
     }
 
     const existing = await ddb.send(
@@ -62,12 +56,20 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     );
 
     if (!existing.Item) {
-      return {
-        statusCode: 404,
-        headers,
-        body: JSON.stringify({ message: "Album not found" }),
-      };
+      return { statusCode: 404, headers, body: JSON.stringify({ message: "Album not found" }) };
     }
+
+    const album = existing.Item as Record<string, unknown>;
+
+    await deleteDiscoveryContent(ddb, process.env.DISCOVERY_CONTENT_TABLE, {
+      contentType: "ALBUM",
+      contentId: String(album.albumId ?? albumId),
+      title: String(album.title ?? "Untitled"),
+      artistIds: normalizeStringList(album.artistIds),
+      genreIds: normalizeStringList(album.genreIds),
+      imageUrl: album.imageUrl ? String(album.imageUrl) : undefined,
+      createdAt: String(album.createdAt ?? new Date().toISOString()),
+    });
 
     await ddb.send(
       new DeleteCommand({
@@ -77,12 +79,11 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     );
 
     const trackRows = await ddb.send(
-      new ScanCommand({
+      new QueryCommand({
         TableName: process.env.TRACKS_TABLE!,
-        FilterExpression: "albumId = :albumId",
-        ExpressionAttributeValues: {
-          ":albumId": albumId,
-        },
+        IndexName: process.env.ALBUM_CREATED_AT_INDEX || "AlbumCreatedAtIndex",
+        KeyConditionExpression: "albumId = :albumId",
+        ExpressionAttributeValues: { ":albumId": albumId },
         ProjectionExpression: "trackId",
       })
     );
@@ -120,10 +121,6 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     };
   } catch (err) {
     console.error("Delete album failed", err);
-    return {
-      statusCode: 500,
-      headers,
-      body: JSON.stringify({ message: "Delete album failed" }),
-    };
+    return { statusCode: 500, headers, body: JSON.stringify({ message: "Delete album failed" }) };
   }
 };

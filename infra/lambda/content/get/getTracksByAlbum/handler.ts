@@ -1,6 +1,6 @@
 import { APIGatewayProxyHandlerV2 } from "aws-lambda";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, ScanCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -20,22 +20,17 @@ function normalizeStringList(value: unknown): string[] {
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   try {
     const albumId = event.pathParameters?.albumId;
-
     if (!albumId) {
-      return {
-        statusCode: 400,
-        headers,
-        body: JSON.stringify({ message: "Missing albumId parameter" }),
-      };
+      return { statusCode: 400, headers, body: JSON.stringify({ message: "Missing albumId parameter" }) };
     }
 
     const res = await ddb.send(
-      new ScanCommand({
+      new QueryCommand({
         TableName: process.env.TRACKS_TABLE!,
-        FilterExpression: "albumId = :albumId",
-        ExpressionAttributeValues: {
-          ":albumId": albumId,
-        },
+        IndexName: process.env.ALBUM_CREATED_AT_INDEX || "AlbumCreatedAtIndex",
+        KeyConditionExpression: "albumId = :albumId",
+        ExpressionAttributeValues: { ":albumId": albumId },
+        ScanIndexForward: false,
       })
     );
 
@@ -50,17 +45,9 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       createdAt: t.createdAt ? String(t.createdAt) : undefined,
     }));
 
-    return {
-      statusCode: 200,
-      headers,
-      body: JSON.stringify(items),
-    };
+    return { statusCode: 200, headers, body: JSON.stringify(items) };
   } catch (err) {
     console.error(err);
-    return {
-      statusCode: 500,
-      headers,
-      body: JSON.stringify({ message: "Failed to fetch tracks for album" }),
-    };
+    return { statusCode: 500, headers, body: JSON.stringify({ message: "Failed to fetch tracks for album" }) };
   }
 };

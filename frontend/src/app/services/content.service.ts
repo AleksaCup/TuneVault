@@ -45,6 +45,15 @@ export type DiscoverTrackDTO = {
   createdAt?: string;
 };
 
+export type DiscoverAlbumDTO = {
+  albumId: string;
+  title: string;
+  artistIds?: string[] | Set<string> | string;
+  imageUrl?: string;
+  createdAt?: string;
+};
+
+
 export type RatingSummaryDto = {
   dislikeCount: number;
   likeCount: number;
@@ -65,6 +74,19 @@ export type LyricsResponseDto = {
   updatedAt: string | null;
   lastError: string | null;
 };
+
+export type FeedItemDto = {
+  contentType: "TRACK" | "ALBUM";
+  contentId: string;
+  title: string;
+  artistIds: string[];
+  genreIds: string[];
+  imageUrl?: string;
+  createdAt?: string;
+  score: number;
+  reasons: string[];
+};
+
 
 @Injectable({ providedIn: 'root' })
 export class ContentService {
@@ -126,6 +148,12 @@ export class ContentService {
     );
   }
 
+  getDiscoverAlbumsByGenre(genre: string): Observable<{ albums: DiscoverAlbumDTO[] }> {
+    return this.http.get<{ albums: DiscoverAlbumDTO[] }>(
+      `${this.baseUrl}/discover/albums?genre=${encodeURIComponent(genre)}`
+    );
+  }
+
   getAlbumsByArtist(artistId: string): Observable<AlbumDto[]> {
     return this.http.get<AlbumDto[]>(`${this.baseUrl}/albums/artists/${artistId}`);
   }
@@ -140,6 +168,10 @@ export class ContentService {
 
   getTracksByArtist(artistId: string): Observable<TrackDto[]> {
     return this.http.get<TrackDto[]>(`${this.baseUrl}/tracks/artists/${artistId}`);
+  }
+
+  getFeed(): Observable<{ items: FeedItemDto[] }> {
+    return this.http.get<{ items: FeedItemDto[] }>(`${this.baseUrl}/feed`);
   }
 
   createAlbum(payload: {

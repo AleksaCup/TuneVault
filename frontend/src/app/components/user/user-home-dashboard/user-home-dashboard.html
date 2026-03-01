@@ -14,110 +14,68 @@
       </a>
     </header>
 
-    <section class="mb-24">
-      <div class="flex justify-between items-end mb-8">
-        <h2 class="text-xs text-emerald-500 uppercase tracking-[0.4em] font-black">Tracks</h2>
-        <div class="flex items-center gap-4 text-[10px] text-zinc-500 font-mono">
-          <button type="button" (click)="prevPage('tracks')" [disabled]="trackPage === 1" class="hover:text-emerald-400 disabled:opacity-20 transition">PREV</button>
-          <span class="bg-zinc-900 px-3 py-1.5 rounded text-zinc-300">{{ trackPage }}</span>
-          <button type="button" (click)="nextPage('tracks')" [disabled]="trackPage * pageSize >= tracks.length" class="hover:text-emerald-400 disabled:opacity-20 transition">NEXT</button>
-        </div>
-      </div>
-
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
-        <div
-          *ngFor="let track of pagedTracks; let i = index"
-          class="card-bg p-4 rounded-[2rem] flex flex-col transition-all duration-300 hover:bg-zinc-800/40 group border border-transparent hover:border-zinc-700/30"
-        >
-          <img
-            [src]="track.imageUrl || 'favicon.ico'"
-            class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl"
-          />
-          <div class="flex-grow px-1">
-            <h3 class="text-sm font-bold leading-tight truncate mb-1">{{ track.title }}</h3>
-            <p class="text-[11px] text-zinc-500 mb-6 truncate">{{ getArtistNames(track.artistIds) }}</p>
-          </div>
-          <button
-            [routerLink]="['/single-track', track.trackId]"
-            class="btn-emerald w-fit px-5 py-2 text-[10px] font-bold rounded-xl uppercase tracking-widest"
-          >
-            Details
-          </button>
-        </div>
-
-        <p *ngIf="pagedTracks.length === 0" class="text-zinc-600 italic font-light col-span-full">No tracks found.</p>
-      </div>
-    </section>
 
     <section class="mb-24">
       <div class="flex justify-between items-end mb-8">
-        <h2 class="text-xs text-emerald-500 uppercase tracking-[0.4em] font-black">Albums</h2>
-        <div class="flex gap-4 text-[10px] text-zinc-500 font-mono">
-          <button type="button" (click)="prevPage('albums')" [disabled]="albumPage === 1" class="hover:text-emerald-400 disabled:opacity-20 transition">PREV</button>
-          <span class="bg-zinc-900 px-3 py-1.5 rounded text-zinc-300">{{ albumPage }}</span>
-          <button type="button" (click)="nextPage('albums')" [disabled]="albumPage * pageSize >= albums.length" class="hover:text-emerald-400 disabled:opacity-20 transition">NEXT</button>
-        </div>
+        <h2 class="text-xs text-emerald-500 uppercase tracking-[0.4em] font-black">For You</h2>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
-        <div
-          *ngFor="let album of pagedAlbums; let i = index"
-          class="card-bg p-4 rounded-[2rem] transition-all duration-300 hover:bg-zinc-800/40 group border border-transparent hover:border-zinc-700/30"
-        >
-          <img
-            [src]="album.imageUrl || 'favicon.ico'"
-            class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl"
-          />
-          <div class="px-1">
-            <h3 class="text-sm font-bold truncate mb-1">{{ album.title }}</h3>
-            <p class="text-[11px] text-zinc-500 mb-6 uppercase tracking-tighter">Studio Album</p>
-            <button
-              [routerLink]="['/single-album', album.albumId]"
-              class="btn-emerald w-fit px-5 py-2 text-[10px] font-bold rounded-xl uppercase tracking-widest"
-            >
-              View
-            </button>
+      <p *ngIf="loadingFeed" class="text-zinc-500">Loading personalized feed...</p>
+      <p *ngIf="!loadingFeed && feedError" class="text-red-400 text-sm">{{ feedError }}</p>
+
+      <div *ngIf="!loadingFeed && !feedError" class="space-y-14">
+
+        <div>
+          <h3 class="text-[10px] uppercase tracking-widest text-zinc-500 mb-5">Recommended Tracks</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+            <div *ngFor="let item of feedTracks" class="card-bg p-4 rounded-[2rem] flex flex-col border border-transparent hover:border-zinc-700/30">
+              <img [src]="item.imageUrl || 'favicon.ico'" class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl" />
+              <div class="flex-grow px-1">
+                <h3 class="text-sm font-bold leading-tight truncate mb-1">{{ item.title }}</h3>
+                <p class="text-[11px] text-zinc-500 mb-2 truncate">{{ getArtistNames(item.artistIds) }}</p>
+              </div>
+              <button [routerLink]="feedTrackLink(item)" class="btn-emerald w-fit px-5 py-2 text-[10px] font-bold rounded-xl uppercase tracking-widest">
+                Open Track
+              </button>
+            </div>
+            <p *ngIf="feedTracks.length === 0" class="text-zinc-600 italic font-light col-span-full">No recommended tracks yet.</p>
           </div>
         </div>
 
-        <p *ngIf="pagedAlbums.length === 0" class="text-zinc-600 italic font-light col-span-full">No albums found.</p>
-      </div>
-    </section>
-
-    <section class="pb-20">
-      <div class="flex justify-between items-end mb-8">
-        <h2 class="text-xs text-emerald-500 uppercase tracking-[0.4em] font-black">Artists</h2>
-        <div class="flex gap-4 text-[10px] text-zinc-500 font-mono">
-          <button type="button" (click)="prevPage('artists')" [disabled]="artistPage === 1" class="hover:text-emerald-400 disabled:opacity-20 transition">PREV</button>
-          <span class="bg-zinc-900 px-3 py-1.5 rounded text-zinc-300">{{ artistPage }}</span>
-          <button type="button" (click)="nextPage('artists')" [disabled]="artistPage * pageSize >= artists.length" class="hover:text-emerald-400 disabled:opacity-20 transition">NEXT</button>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
-        <div
-          *ngFor="let artist of pagedArtists; let i = index"
-          class="card-bg p-6 rounded-[2rem] text-center border border-zinc-900 transition-all duration-300 hover:border-zinc-700 hover:bg-zinc-800/20 group"
-        >
-          <div class="w-24 h-24 bg-zinc-900 rounded-full mx-auto mb-6 flex items-center justify-center overflow-hidden shadow-inner">
-            <ng-container *ngIf="artist.imageUrl; else noImage">
-              <img [src]="artist.imageUrl" class="w-full h-full object-cover" />
-            </ng-container>
-            <ng-template #noImage>
-              <span class="text-4xl">👤</span>
-            </ng-template>
-          </div>g
-          <h3 class="font-bold text-sm mb-6 truncate px-1">{{ artist.name }}</h3>
-          <button
-            [routerLink]="['/single-artist', artist.artistId]"
-            class="text-emerald-500 hover:text-emerald-400 font-bold text-[10px] uppercase tracking-widest transition-colors"
-          >
-            View Profile →
-          </button>
+        <div>
+          <h3 class="text-[10px] uppercase tracking-widest text-zinc-500 mb-5">Recommended Albums</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+            <div *ngFor="let item of feedAlbums" class="card-bg p-4 rounded-[2rem] flex flex-col border border-transparent hover:border-zinc-700/30">
+              <img [src]="item.imageUrl || 'favicon.ico'" class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl" />
+              <div class="flex-grow px-1">
+                <h3 class="text-sm font-bold leading-tight truncate mb-1">{{ item.title }}</h3>
+                <p class="text-[11px] text-zinc-500 mb-2 truncate">{{ getArtistNames(item.artistIds) }}</p>
+              </div>
+              <button [routerLink]="feedAlbumLink(item)" class="btn-emerald w-fit px-5 py-2 text-[10px] font-bold rounded-xl uppercase tracking-widest">
+                Open Album
+              </button>
+            </div>
+            <p *ngIf="feedAlbums.length === 0" class="text-zinc-600 italic font-light col-span-full">No recommended albums yet.</p>
+          </div>
         </div>
 
-        <p *ngIf="pagedArtists.length === 0" class="text-zinc-600 italic font-light col-span-full">No artists found.</p>
+        <div>
+          <h3 class="text-[10px] uppercase tracking-widest text-zinc-500 mb-5">Recommended Artists</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+            <div *ngFor="let artist of feedArtists" class="card-bg p-6 rounded-[2rem] text-center border border-zinc-900 hover:border-zinc-700 hover:bg-zinc-800/20">
+              <div class="w-20 h-20 bg-zinc-900 rounded-full mx-auto mb-4 flex items-center justify-center overflow-hidden">
+                <img *ngIf="artist.imageUrl" [src]="artist.imageUrl" class="w-full h-full object-cover" />
+                <span *ngIf="!artist.imageUrl" class="text-3xl">👤</span>
+              </div>
+              <h4 class="font-bold text-sm mb-4 truncate">{{ artist.name }}</h4>
+              <button [routerLink]="['/single-artist', artist.artistId]" class="text-emerald-500 hover:text-emerald-400 font-bold text-[10px] uppercase tracking-widest">
+                View Artist
+              </button>
+            </div>
+            <p *ngIf="feedArtists.length === 0" class="text-zinc-600 italic font-light col-span-full">No recommended artists yet.</p>
+          </div>
+        </div>
+
       </div>
     </section>
 

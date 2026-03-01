@@ -1,6 +1,6 @@
 import { APIGatewayProxyHandlerV2 } from "aws-lambda";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, ScanCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -25,20 +25,24 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     }
 
     const res = await ddb.send(
-      new ScanCommand({
-        TableName: process.env.TRACKS_TABLE!,
+      new QueryCommand({
+        TableName: process.env.DISCOVERY_CONTENT_TABLE!,
+        KeyConditionExpression: "discoveryKey = :key",
+        ExpressionAttributeValues: { ":key": `ARTIST#${artistId}` },
+        ScanIndexForward: false,
+        Limit: 100,
       })
     );
 
     const tracks = (res.Items ?? [])
+      .filter((item: any) => String(item.contentType ?? "") === "TRACK")
       .map((t: any) => ({
-        trackId: String(t.trackId ?? ""),
+        trackId: String(t.contentId ?? ""),
         contentId: String(t.contentId ?? ""),
         title: String(t.title ?? "Untitled"),
         artistIds: normalizeStringList(t.artistIds),
         imageUrl: t.imageUrl ? String(t.imageUrl) : undefined,
-      }))
-      .filter((t) => t.artistIds.includes(artistId));
+      }));
 
     return { statusCode: 200, headers, body: JSON.stringify({ tracks }) };
   } catch (e) {

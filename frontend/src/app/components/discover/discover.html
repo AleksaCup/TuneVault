@@ -4,7 +4,7 @@
     <header class="flex items-center justify-between mb-16">
       <div>
         <h1 class="text-4xl font-bold tracking-tight">Discover</h1>
-        <p class="mt-2 text-zinc-400 font-light italic">Filter by genre and artist</p>
+        <p class="mt-2 text-zinc-400 font-light italic">Select genre and discover artists/albums</p>
       </div>
       <a
         routerLink="/user-home-dashboard"
@@ -15,12 +15,11 @@
     </header>
 
     <section class="card-bg rounded-[2rem] p-6 mb-10 border border-zinc-800/40">
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-4 items-end">
         <div>
           <label class="block text-xs uppercase tracking-widest text-zinc-500 mb-2">Genre</label>
           <select
             [(ngModel)]="selectedGenre"
-            (change)="onGenreChange()"
             class="w-full rounded-xl bg-zinc-900 border border-zinc-700 px-4 py-3 text-zinc-100"
           >
             <option value="">Select genre</option>
@@ -33,56 +32,87 @@
           }
         </div>
 
-        <div>
-          <label class="block text-xs uppercase tracking-widest text-zinc-500 mb-2">Artist</label>
-          <select
-            [(ngModel)]="selectedArtistId"
-            (change)="onArtistChange()"
-            [disabled]="!selectedGenre || loadingArtists"
-            class="w-full rounded-xl bg-zinc-900 border border-zinc-700 px-4 py-3 text-zinc-100 disabled:opacity-50"
-          >
-            <option value="">Select artist</option>
-            @for (artist of artists; track artist.artistId) {
-              <option [value]="artist.artistId">{{ artist.name }}</option>
-            }
-          </select>
-          @if (loadingArtists) {
-            <p class="text-xs text-zinc-500 mt-2">Loading artists...</p>
-          }
-        </div>
+        <button
+          type="button"
+          (click)="applyGenre()"
+          [disabled]="!selectedGenre || loadingResults"
+          class="btn-emerald px-6 py-3 rounded-xl font-bold text-sm disabled:opacity-50"
+        >
+          {{ loadingResults ? 'Applying...' : 'Apply Genre' }}
+        </button>
       </div>
     </section>
 
-    <section>
-      <h2 class="text-xs text-emerald-500 uppercase tracking-[0.4em] font-black mb-8">Tracks</h2>
+    @if (loadingResults) {
+      <div class="mb-10 rounded-2xl border border-zinc-800 bg-zinc-900/40 p-4">
+        <p class="text-zinc-400 text-sm">Loading artists and albums...</p>
+      </div>
+    }
 
-      @if (loadingTracks) {
-        <p class="text-zinc-500">Loading tracks...</p>
-      } @else {
+    @if (!loadingResults && loadError) {
+      <div class="mb-10 rounded-2xl border border-red-500/30 bg-red-500/10 p-4">
+        <p class="text-red-300 text-sm">{{ loadError }}</p>
+      </div>
+    }
+
+    @if (appliedGenre && !loadingResults) {
+      <section class="mb-14">
+        <h2 class="text-xs text-emerald-500 uppercase tracking-[0.4em] font-black mb-6">
+          Artists In {{ appliedGenre }}
+        </h2>
+
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
-          @for (track of tracks; track getTrackId(track, $index)) {
-            <div class="card-bg p-4 rounded-[2rem] flex flex-col transition-all duration-300 hover:bg-zinc-800/40 group border border-transparent hover:border-zinc-700/30">
-              <img [src]="track.imageUrl || 'favicon.ico'"
-                   class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl">
-
-              <div class="flex-grow px-1">
-                <h3 class="text-sm font-bold leading-tight truncate mb-1">{{ track.title }}</h3>
-                <p class="text-[11px] text-zinc-500 mb-6 truncate">{{ getArtistNames(track.artistIds) }}</p>
+          @for (artist of artists; track artist.artistId) {
+            <div class="card-bg p-6 rounded-[2rem] text-center border border-zinc-900 transition-all duration-300 hover:border-zinc-700 hover:bg-zinc-800/20 group">
+              <div class="w-20 h-20 bg-zinc-900 rounded-full mx-auto mb-5 flex items-center justify-center overflow-hidden shadow-inner">
+                <span class="text-3xl">👤</span>
               </div>
 
+              <h3 class="font-bold text-sm mb-5 truncate">{{ artist.name }}</h3>
+
               <button
-                [routerLink]="['/single-track', getTrackId(track, $index)]"
-                class="btn-emerald w-fit px-5 py-2 text-[10px] font-bold rounded-xl uppercase tracking-widest"
+                (click)="openArtist(artist.artistId)"
+                class="text-emerald-500 hover:text-emerald-400 font-bold text-[10px] uppercase tracking-widest transition-colors"
               >
-                Details
+                View Profile →
               </button>
             </div>
           } @empty {
-            <p class="text-zinc-600 italic font-light col-span-full">No tracks for selected filters.</p>
+            <p class="text-zinc-600 italic font-light col-span-full">No artists for selected genre.</p>
           }
         </div>
-      }
-    </section>
+      </section>
+
+      <section>
+        <h2 class="text-xs text-emerald-500 uppercase tracking-[0.4em] font-black mb-6">
+          Albums In {{ appliedGenre }}
+        </h2>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+          @for (album of albumsByGenre; track album.albumId) {
+            <div class="card-bg p-4 rounded-[2rem] transition-all duration-300 hover:bg-zinc-800/40 group border border-transparent hover:border-zinc-700/30">
+              <img
+                [src]="album.imageUrl || 'favicon.ico'"
+                class="w-full aspect-square object-cover rounded-[1.5rem] mb-5 shadow-2xl"
+              />
+              <div class="px-1">
+                <h3 class="text-sm font-bold truncate mb-1">{{ album.title }}</h3>
+                <p class="text-[11px] text-zinc-500 mb-5 truncate">{{ getArtistNames(album.artistIds) }}</p>
+
+                <button
+                  (click)="openAlbum(album.albumId)"
+                  class="btn-emerald w-fit px-5 py-2 text-[10px] font-bold rounded-xl uppercase tracking-widest"
+                >
+                  View Album
+                </button>
+              </div>
+            </div>
+          } @empty {
+            <p class="text-zinc-600 italic font-light col-span-full">No albums for selected genre.</p>
+          }
+        </div>
+      </section>
+    }
 
   </div>
 </div>

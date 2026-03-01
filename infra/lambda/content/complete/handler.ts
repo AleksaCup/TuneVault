@@ -2,8 +2,11 @@ import { DynamoDBClient, PutItemCommand } from "@aws-sdk/client-dynamodb";
 import { APIGatewayProxyHandlerV2 } from "aws-lambda";
 import { randomUUID } from "crypto";
 import { SNS, SQS } from "aws-sdk";
+import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import { upsertDiscoveryContent } from "../../shared/discoveryIndex";
 
 const ddb = new DynamoDBClient({});
+const ddbDoc = DynamoDBDocumentClient.from(ddb);
 const sns = new SNS();
 const sqs = new SQS();
 
@@ -78,11 +81,9 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     }
 
     const contentId = randomUUID();
-    // keep trackId == contentId for compatibility with current frontend routes
     const trackId = contentId;
     const now = new Date().toISOString();
 
-    // 1) ContentTable: file metadata + storage info
     const contentItem: Record<string, any> = {
       contentId: { S: contentId },
       filename: { S: String(filename) },
@@ -102,15 +103,12 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       })
     );
 
-    // 2) TracksTable: music/domain metadata
     const trackItem: Record<string, any> = {
       trackId: { S: trackId },
       contentId: { S: contentId },
       title: { S: String(title) },
       artistIds: { SS: normalizedArtistIds },
-      genreIds: {
-        SS: normalizedGenreIds.length ? normalizedGenreIds : ["unknown"],
-      },
+      genreIds: { SS: normalizedGenreIds.length ? normalizedGenreIds : ["unknown"] },
       createdAt: { S: now },
     };
 
@@ -123,6 +121,16 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
         Item: trackItem,
       })
     );
+
+    await upsertDiscoveryContent(ddbDoc, process.env.DISCOVERY_CONTENT_TABLE, {
+      contentType: "TRACK",
+      contentId: trackId,
+      title: String(title),
+      artistIds: normalizedArtistIds,
+      genreIds: normalizedGenreIds.length ? normalizedGenreIds : ["unknown"],
+      imageUrl: imageUrl ? String(imageUrl) : undefined,
+      createdAt: now,
+    });
 
     const transcriptionTable = process.env.TRANSCRIPTIONS_TABLE;
     const transcriptionQueueUrl = process.env.TRANSCRIPTION_REQUESTS_QUEUE_URL;
@@ -146,15 +154,10 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
         await sqs
           .sendMessage({
             QueueUrl: transcriptionQueueUrl,
-            MessageBody: JSON.stringify({
-              contentId,
-              trackId,
-              s3Key: String(s3Key),
-            }),
+            MessageBody: JSON.stringify({ contentId, trackId, s3Key: String(s3Key) }),
           })
           .promise();
       } catch (transcriptionError) {
-        // Transcription dispatch should not block successful publishing/streaming.
         console.error("Failed to schedule transcription job", transcriptionError);
       }
     }
@@ -178,7 +181,6 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
           })
           .promise();
       } catch (publishError) {
-        // Notification dispatch should not break successful upload completion.
         console.error("Failed to publish new content notification event", publishError);
       }
     }

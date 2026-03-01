@@ -208,13 +208,6 @@ export class InfraStack extends cdk.Stack {
       })
     );
 
-    // Feed
-    const feedLambda = new nodejs.NodejsFunction(this, "FeedLambda", {
-      runtime: lambda.Runtime.NODEJS_18_X,
-      entry: path.join(__dirname, "../lambda/feed/handler.ts"),
-      handler: "handler",
-    });
-
     // Admin
     const adminLambda = new nodejs.NodejsFunction(this, "AdminLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
@@ -233,13 +226,6 @@ export class InfraStack extends cdk.Stack {
     signUp.addMethod("POST", new apigw.LambdaIntegration(signUpLambda));
     confirmSignUp.addMethod("POST", new apigw.LambdaIntegration(confirmSignUpLambda));
     availability.addMethod("POST", new apigw.LambdaIntegration(checkAvailabilityLambda));
-
-    // private
-    const feed = api.root.addResource("feed");
-    feed.addMethod("GET", new apigw.LambdaIntegration(feedLambda), {
-      authorizer: cognitoAuthorizer,
-      authorizationType: apigw.AuthorizationType.COGNITO,
-    });
 
     // admin only (za sad samo Cognito auth, role kasnije)
     const admin = api.root.addResource("admin");
@@ -320,6 +306,43 @@ export class InfraStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
+    
+    const listeningHistoryTable = new dynamodb.Table(this, "ListeningHistoryTable", {
+      partitionKey: { name: "userId", type: dynamodb.AttributeType.STRING },
+      sortKey: { name: "listenedAt", type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const discoveryContentTable = new dynamodb.Table(this, "DiscoveryContentTable", {
+      partitionKey: { name: "discoveryKey", type: dynamodb.AttributeType.STRING },
+      sortKey: { name: "sortKey", type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+        // Feed
+    const feedLambda = new nodejs.NodejsFunction(this, "FeedLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/feed/handler.ts"),
+      handler: "handler",
+      environment: {
+        SUBSCRIPTIONS_TABLE: subscriptionsTable.tableName,
+        RATINGS_TABLE: ratingsTable.tableName,
+        LISTENING_HISTORY_TABLE: listeningHistoryTable.tableName,
+        DISCOVERY_CONTENT_TABLE: discoveryContentTable.tableName,
+        USER_RATINGS_INDEX: "UserRatingsIndex",
+        GENRES_TABLE: genresTable.tableName,
+      },
+    });
+
+    // private
+    const feed = api.root.addResource("feed");
+    feed.addMethod("GET", new apigw.LambdaIntegration(feedLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
     //za pronalazenje svih korisnika koji prate neki content
     subscriptionsTable.addGlobalSecondaryIndex({
       indexName: 'ContentIndex',
@@ -366,6 +389,7 @@ export class InfraStack extends cdk.Stack {
       handler: "handler",
       environment: {
         RATINGS_TABLE: ratingsTable.tableName,
+        TRACKS_TABLE: tracksTable.tableName,
       },
     });
 
@@ -636,6 +660,7 @@ export class InfraStack extends cdk.Stack {
         NEW_CONTENT_TOPIC_ARN: newContentTopic.topicArn,
         TRANSCRIPTIONS_TABLE: transcriptionsTable.tableName,
         TRANSCRIPTION_REQUESTS_QUEUE_URL: transcriptionRequestsQueue.queueUrl,
+        DISCOVERY_CONTENT_TABLE: discoveryContentTable.tableName,
       },
     });
 
@@ -673,6 +698,7 @@ export class InfraStack extends cdk.Stack {
       handler: "handler",
       environment: {
         TRACKS_TABLE: tracksTable.tableName,
+        DISCOVERY_CONTENT_TABLE: discoveryContentTable.tableName,
       },
     });
 
@@ -682,6 +708,7 @@ export class InfraStack extends cdk.Stack {
       handler: "handler",
       environment: {
         TRACKS_TABLE: tracksTable.tableName,
+        ALBUM_CREATED_AT_INDEX: "AlbumCreatedAtIndex",
       },
     });
 
@@ -724,6 +751,8 @@ export class InfraStack extends cdk.Stack {
       environment: {
         CONTENT_TABLE: contentTable.tableName,
         BUCKET_NAME: contentBucket.bucketName,
+        LISTENING_HISTORY_TABLE: listeningHistoryTable.tableName,
+        TRACKS_TABLE: tracksTable.tableName,
       },
     });
 
@@ -744,12 +773,24 @@ export class InfraStack extends cdk.Stack {
       },
     });
 
+    const discoverAlbumsByGenreLambda = new nodejs.NodejsFunction(this, "DiscoverAlbumsByGenreLambda", {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      entry: path.join(__dirname, "../lambda/discover/getAlbumsByGenre/handler.ts"),
+      handler: "handler",
+      environment: {
+        DISCOVERY_CONTENT_TABLE: discoveryContentTable.tableName,
+      },
+    });
+
+
 
     const discoverTracksByArtistLambda = new nodejs.NodejsFunction(this, "DiscoverTracksByArtistLambda", {
       runtime: lambda.Runtime.NODEJS_18_X,
       entry: path.join(__dirname, "../lambda/discover/getTracksByArtist/handler.ts"),
       handler: "handler",
-        environment: { TRACKS_TABLE: tracksTable.tableName },
+        environment: { 
+            DISCOVERY_CONTENT_TABLE: discoveryContentTable.tableName,
+         },
     });
 
     // update track
@@ -759,6 +800,7 @@ export class InfraStack extends cdk.Stack {
       handler: "handler",
       environment: {
         TRACKS_TABLE: tracksTable.tableName,
+        DISCOVERY_CONTENT_TABLE: discoveryContentTable.tableName,
       },
     });
 
@@ -771,6 +813,7 @@ export class InfraStack extends cdk.Stack {
         TRACKS_TABLE: tracksTable.tableName,
         CONTENT_TABLE: contentTable.tableName,
         BUCKET_NAME: contentBucket.bucketName,
+        DISCOVERY_CONTENT_TABLE: discoveryContentTable.tableName,
       },
     });
 
@@ -780,6 +823,7 @@ export class InfraStack extends cdk.Stack {
       handler: "handler",
       environment: {
         ALBUMS_TABLE: albumsTable.tableName,
+        DISCOVERY_CONTENT_TABLE: discoveryContentTable.tableName,
       },
     });
 
@@ -789,6 +833,7 @@ export class InfraStack extends cdk.Stack {
       handler: "handler",
       environment: {
         ALBUMS_TABLE: albumsTable.tableName,
+        DISCOVERY_CONTENT_TABLE: discoveryContentTable.tableName,
       },
     });
 
@@ -799,9 +844,10 @@ export class InfraStack extends cdk.Stack {
       environment: {
         ALBUMS_TABLE: albumsTable.tableName,
         TRACKS_TABLE: tracksTable.tableName,
+        DISCOVERY_CONTENT_TABLE: discoveryContentTable.tableName,
+        ALBUM_CREATED_AT_INDEX: "AlbumCreatedAtIndex",
       },
     });
-
 
 
     // IAM permissions
@@ -814,7 +860,7 @@ export class InfraStack extends cdk.Stack {
 
     genresTable.grantReadData(discoverGenresLambda);
     genresTable.grantReadData(discoverArtistsByGenreLambda);
-    tracksTable.grantReadData(discoverTracksByArtistLambda);
+    genresTable.grantReadData(feedLambda);
 
     artistsTable.grantReadData(getArtistsLambda);
 
@@ -822,11 +868,12 @@ export class InfraStack extends cdk.Stack {
 
     tracksTable.grantReadData(getTracksLambda);
     tracksTable.grantReadData(getTracksByAlbumLambda);
+    tracksTable.grantReadData(upsertRatingLambda);
 
     contentTable.grantReadData(getStreamLambda);
     contentBucket.grantRead(getStreamLambda);
 
-    tracksTable.grantWriteData(updateTrackLambda);
+    tracksTable.grantReadWriteData(updateTrackLambda);
     contentTable.grantReadData(getContentLambda);
     tracksTable.grantReadData(getContentLambda);
 
@@ -855,6 +902,26 @@ export class InfraStack extends cdk.Stack {
     transcriptionRequestsQueue.grantSendMessages(getLyricsLambda);
     transcriptionStateMachine.grantStartExecution(transcriptionStartLambda);
 
+    // feed
+    discoveryContentTable.grantReadData(discoverTracksByArtistLambda);
+    discoveryContentTable.grantReadData(getTracksByArtistLambda);
+    discoveryContentTable.grantReadData(feedLambda);
+    discoveryContentTable.grantReadData(discoverAlbumsByGenreLambda);
+
+    listeningHistoryTable.grantReadWriteData(getStreamLambda);
+    listeningHistoryTable.grantReadData(feedLambda);
+
+    ratingsTable.grantReadData(feedLambda);
+    subscriptionsTable.grantReadData(feedLambda);
+
+    discoveryContentTable.grantReadWriteData(completeLambda);
+    discoveryContentTable.grantReadWriteData(updateTrackLambda);
+    discoveryContentTable.grantReadWriteData(deleteTrackLambda);
+    discoveryContentTable.grantReadWriteData(createAlbumLambda);
+    discoveryContentTable.grantReadWriteData(updateAlbumLambda);
+    discoveryContentTable.grantReadWriteData(deleteAlbumLambda);
+
+
     notificationsFanoutLambda.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ["cognito-idp:ListUsers"],
@@ -879,6 +946,17 @@ export class InfraStack extends cdk.Stack {
       new eventSources.SqsEventSource(transcriptionRequestsQueue, { batchSize: 1 })
     );
 
+    tracksTable.addGlobalSecondaryIndex({
+      indexName: "AlbumCreatedAtIndex",
+      partitionKey: { name: "albumId", type: dynamodb.AttributeType.STRING },
+      sortKey: { name: "createdAt", type: dynamodb.AttributeType.STRING },
+    });
+
+    ratingsTable.addGlobalSecondaryIndex({
+      indexName: "UserRatingsIndex",
+      partitionKey: { name: "userId", type: dynamodb.AttributeType.STRING },
+      sortKey: { name: "updatedAt", type: dynamodb.AttributeType.STRING },
+    });
 
 
 
@@ -941,6 +1019,12 @@ export class InfraStack extends cdk.Stack {
 
     const discoverTracks = discover.addResource("tracks");
     discoverTracks.addMethod("GET", new apigw.LambdaIntegration(discoverTracksByArtistLambda), {
+      authorizer: cognitoAuthorizer,
+      authorizationType: apigw.AuthorizationType.COGNITO,
+    });
+
+    const discoverAlbums = discover.addResource("albums");
+    discoverAlbums.addMethod("GET", new apigw.LambdaIntegration(discoverAlbumsByGenreLambda), {
       authorizer: cognitoAuthorizer,
       authorizationType: apigw.AuthorizationType.COGNITO,
     });

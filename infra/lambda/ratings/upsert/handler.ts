@@ -14,8 +14,12 @@ function extractUserId(event: any): string | null {
     event?.requestContext?.authorizer?.jwt?.claims ??
     event?.requestContext?.authorizer?.claims ??
     {};
-
   return typeof claims.sub === "string" && claims.sub ? claims.sub : null;
+}
+
+function normalizeStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((x) => String(x).trim()).filter(Boolean);
 }
 
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {
@@ -25,9 +29,10 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       return { statusCode: 400, headers, body: JSON.stringify({ message: "Missing content id" }) };
     }
 
-    const tableName = process.env.RATINGS_TABLE;
-    if (!tableName) {
-      throw new Error("RATINGS_TABLE is not configured");
+    const ratingsTable = process.env.RATINGS_TABLE;
+    const tracksTable = process.env.TRACKS_TABLE;
+    if (!ratingsTable || !tracksTable) {
+      throw new Error("RATINGS_TABLE or TRACKS_TABLE is not configured");
     }
 
     const userId = extractUserId(event);
@@ -45,18 +50,34 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       };
     }
 
+    // Enrich rating record with content metadata so feed can use ratings by genre/artist.
+    const trackRes = await ddb
+      .get({
+        TableName: tracksTable,
+        Key: { trackId: contentId }, // current model keeps trackId == contentId
+      })
+      .promise();
+
+    const track = trackRes.Item ?? {};
+    const artistIds = normalizeStringList(track.artistIds);
+    const genreIds = normalizeStringList(track.genreIds);
+    const title = String(track.title ?? "Untitled");
+
     const now = new Date().toISOString();
 
     await ddb
       .update({
-        TableName: tableName,
+        TableName: ratingsTable,
         Key: { contentId, userId },
         UpdateExpression:
-          "SET ratingId = :ratingId, updatedAt = :updatedAt, createdAt = if_not_exists(createdAt, :createdAt)",
+          "SET ratingId = :ratingId, updatedAt = :updatedAt, createdAt = if_not_exists(createdAt, :createdAt), artistIds = :artistIds, genreIds = :genreIds, title = :title",
         ExpressionAttributeValues: {
           ":ratingId": ratingId,
           ":updatedAt": now,
           ":createdAt": now,
+          ":artistIds": artistIds,
+          ":genreIds": genreIds,
+          ":title": title,
         },
       })
       .promise();

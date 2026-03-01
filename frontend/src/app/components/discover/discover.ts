@@ -1,8 +1,21 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { ContentService, DiscoverArtistDTO, DiscoverTrackDTO } from '../../services/content.service';
+import { Router, RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
+import {
+  ContentService,
+  DiscoverAlbumDTO,
+  DiscoverArtistDTO,
+} from '../../services/content.service';
+
+type DiscoverState = {
+  selectedGenre: string;
+  appliedGenre: string;
+  artists: DiscoverArtistDTO[];
+  albumsByGenre: DiscoverAlbumDTO[];
+  savedAt: string;
+};
 
 @Component({
   selector: 'app-discover',
@@ -12,21 +25,28 @@ import { ContentService, DiscoverArtistDTO, DiscoverTrackDTO } from '../../servi
   styleUrl: './discover.css',
 })
 export class Discover implements OnInit {
+  private readonly STORAGE_KEY = 'discover_state_v1';
+  private readonly CACHE_TTL_MS = 5 * 60 * 1000; // 5 min
+
   genres: string[] = [];
   artists: DiscoverArtistDTO[] = [];
-  tracks: DiscoverTrackDTO[] = [];
+  albumsByGenre: DiscoverAlbumDTO[] = [];
 
   selectedGenre = '';
-  selectedArtistId = '';
+  appliedGenre = '';
 
   loadingGenres = false;
-  loadingArtists = false;
-  loadingTracks = false;
+  loadingResults = false;
+  loadError = '';
 
-  constructor(private contentService: ContentService) {}
+  constructor(
+    private contentService: ContentService,
+    private router: Router
+  ) {}
 
   ngOnInit(): void {
     this.loadGenres();
+    this.restoreState();
   }
 
   private loadGenres(): void {
@@ -43,41 +63,47 @@ export class Discover implements OnInit {
     });
   }
 
-  onGenreChange(): void {
-    this.selectedArtistId = '';
+  applyGenre(): void {
+    this.loadError = '';
+    const genre = this.selectedGenre.trim();
+
+    this.appliedGenre = genre;
     this.artists = [];
-    this.tracks = [];
+    this.albumsByGenre = [];
 
-    if (!this.selectedGenre) return;
+    if (!genre) {
+      this.clearState();
+      return;
+    }
 
-    this.loadingArtists = true;
-    this.contentService.getDiscoverArtistsByGenre(this.selectedGenre).subscribe({
-      next: (res) => {
-        this.artists = res.artists ?? [];
-        this.loadingArtists = false;
+    this.loadingResults = true;
+
+    forkJoin({
+      artistsRes: this.contentService.getDiscoverArtistsByGenre(genre),
+      albumsRes: this.contentService.getDiscoverAlbumsByGenre(genre),
+    }).subscribe({
+      next: ({ artistsRes, albumsRes }) => {
+        this.artists = artistsRes?.artists ?? [];
+        this.albumsByGenre = albumsRes?.albums ?? [];
+        this.loadingResults = false;
+        this.saveState();
       },
       error: (err) => {
-        console.error('Failed to load artists by genre', err);
-        this.loadingArtists = false;
+        console.error('Failed to load discover results', err);
+        this.loadError = 'Could not load artists/albums for selected genre.';
+        this.loadingResults = false;
       },
     });
   }
 
-  onArtistChange(): void {
-    this.tracks = [];
-    if (!this.selectedArtistId) return;
+  openArtist(artistId: string): void {
+    this.saveState();
+    this.router.navigate(['/single-artist', artistId]);
+  }
 
-    this.loadingTracks = true;
-    this.contentService.getDiscoverTracksByArtist(this.selectedArtistId).subscribe({
-      next: (res) => {
-        this.tracks = res.tracks ?? [];
-        this.loadingTracks = false;
-      },
-      error: (err) => {
-        console.error('Failed to load tracks by artist', err);
-        this.loadingTracks = false;
-      },
-    });
+  openAlbum(albumId: string): void {
+    this.saveState();
+    this.router.navigate(['/single-album', albumId]);
   }
 
   getArtistNames(value: unknown): string {
@@ -87,8 +113,42 @@ export class Discover implements OnInit {
     return 'Unknown artist';
   }
 
-  getTrackId(track: any, index: number): string {
-    return String(track.trackId ?? track.contentId ?? `track-${index}`);
+  private saveState(): void {
+    const state: DiscoverState = {
+      selectedGenre: this.selectedGenre,
+      appliedGenre: this.appliedGenre,
+      artists: this.artists,
+      albumsByGenre: this.albumsByGenre,
+      savedAt: new Date().toISOString(),
+    };
+    sessionStorage.setItem(this.STORAGE_KEY, JSON.stringify(state));
   }
 
+  private restoreState(): void {
+    try {
+      const raw = sessionStorage.getItem(this.STORAGE_KEY);
+      if (!raw) return;
+
+      const state = JSON.parse(raw) as DiscoverState;
+      const age = Date.now() - new Date(state.savedAt).getTime();
+      if (Number.isNaN(age) || age > this.CACHE_TTL_MS) {
+        this.clearState();
+        return;
+      }
+
+      this.selectedGenre = state.selectedGenre ?? '';
+      this.appliedGenre = state.appliedGenre ?? '';
+      this.artists = Array.isArray(state.artists) ? state.artists : [];
+      this.albumsByGenre = Array.isArray(state.albumsByGenre) ? state.albumsByGenre : [];
+    } catch {
+      this.clearState();
+    }
+  }
+
+  private clearState(): void {
+    sessionStorage.removeItem(this.STORAGE_KEY);
+    this.appliedGenre = '';
+    this.artists = [];
+    this.albumsByGenre = [];
+  }
 }

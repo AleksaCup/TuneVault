@@ -1,6 +1,7 @@
 import { APIGatewayProxyHandlerV2 } from "aws-lambda";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { deleteDiscoveryContent, upsertDiscoveryContent } from "../../shared/discoveryIndex";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -10,14 +11,19 @@ const headers = {
   "Access-Control-Allow-Methods": "OPTIONS,PUT",
 };
 
+function normalizeStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => String(item).trim()).filter(Boolean);
+}
+
 function isAdmin(event: any): boolean {
   const claims = event?.requestContext?.authorizer?.claims ?? event?.requestContext?.authorizer?.jwt?.claims ?? {};
   const raw = claims["cognito:groups"];
   const groups = Array.isArray(raw)
     ? raw
     : typeof raw === "string"
-    ? raw.split(",").map((g: string) => g.trim())
-    : [];
+      ? raw.split(",").map((g: string) => g.trim())
+      : [];
   return groups.includes("Admin");
 }
 
@@ -31,6 +37,20 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     if (!trackId) {
       return { statusCode: 400, headers, body: JSON.stringify({ message: "Missing track id" }) };
     }
+
+    const oldRes = await ddb.send(
+      new GetCommand({
+        TableName: process.env.TRACKS_TABLE!,
+        Key: { trackId },
+      })
+    );
+
+    if (!oldRes.Item) {
+      return { statusCode: 404, headers, body: JSON.stringify({ message: "Track not found" }) };
+    }
+
+    const oldTrack = oldRes.Item as Record<string, unknown>;
+    const oldCreatedAt = String(oldTrack.createdAt ?? new Date().toISOString());
 
     const body = JSON.parse(event.body || "{}");
     const updates: string[] = [];
@@ -46,13 +66,13 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
 
     if (Array.isArray(body.artistIds)) {
       names["#artistIds"] = "artistIds";
-      values[":artistIds"] = body.artistIds.map((x: unknown) => String(x).trim()).filter(Boolean);
+      values[":artistIds"] = normalizeStringList(body.artistIds);
       updates.push("#artistIds = :artistIds");
     }
 
     if (Array.isArray(body.genreIds)) {
       names["#genreIds"] = "genreIds";
-      values[":genreIds"] = body.genreIds.map((x: unknown) => String(x).trim()).filter(Boolean);
+      values[":genreIds"] = normalizeStringList(body.genreIds);
       updates.push("#genreIds = :genreIds");
     }
 
@@ -82,19 +102,13 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       return { statusCode: 400, headers, body: JSON.stringify({ message: "Nothing to update" }) };
     }
 
-    if (updates.length > 0) {
-      names["#updatedAt"] = "updatedAt";
-      values[":updatedAt"] = new Date().toISOString();
-      updates.push("#updatedAt = :updatedAt");
-    }
+    names["#updatedAt"] = "updatedAt";
+    values[":updatedAt"] = new Date().toISOString();
+    updates.push("#updatedAt = :updatedAt");
 
     const updateParts: string[] = [];
-    if (updates.length > 0) {
-      updateParts.push(`SET ${updates.join(", ")}`);
-    }
-    if (removes.length > 0) {
-      updateParts.push(`REMOVE ${removes.join(", ")}`);
-    }
+    if (updates.length > 0) updateParts.push(`SET ${updates.join(", ")}`);
+    if (removes.length > 0) updateParts.push(`REMOVE ${removes.join(", ")}`);
 
     await ddb.send(
       new UpdateCommand({
@@ -105,6 +119,34 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
         ExpressionAttributeValues: Object.keys(values).length ? values : undefined,
       })
     );
+
+    const newRes = await ddb.send(
+      new GetCommand({
+        TableName: process.env.TRACKS_TABLE!,
+        Key: { trackId },
+      })
+    );
+    const newTrack = (newRes.Item ?? oldTrack) as Record<string, unknown>;
+
+    await deleteDiscoveryContent(ddb, process.env.DISCOVERY_CONTENT_TABLE, {
+      contentType: "TRACK",
+      contentId: String(oldTrack.trackId ?? trackId),
+      title: String(oldTrack.title ?? "Untitled"),
+      artistIds: normalizeStringList(oldTrack.artistIds),
+      genreIds: normalizeStringList(oldTrack.genreIds),
+      imageUrl: oldTrack.imageUrl ? String(oldTrack.imageUrl) : undefined,
+      createdAt: oldCreatedAt,
+    });
+
+    await upsertDiscoveryContent(ddb, process.env.DISCOVERY_CONTENT_TABLE, {
+      contentType: "TRACK",
+      contentId: String(newTrack.trackId ?? trackId),
+      title: String(newTrack.title ?? "Untitled"),
+      artistIds: normalizeStringList(newTrack.artistIds),
+      genreIds: normalizeStringList(newTrack.genreIds),
+      imageUrl: newTrack.imageUrl ? String(newTrack.imageUrl) : undefined,
+      createdAt: String(newTrack.createdAt ?? oldCreatedAt),
+    });
 
     return { statusCode: 200, headers, body: JSON.stringify({ success: true }) };
   } catch (err) {
