@@ -183,8 +183,29 @@
               }
             </select>
 
-            <label class="block text-xs text-zinc-400 mb-1">Image URL</label>
-            <input [(ngModel)]="editForm.imageUrl" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-4" />
+            <label class="block text-xs text-zinc-400 mb-1">Track cover (optional)</label>
+            <input #trackEditCoverInput type="file" accept="image/*" class="hidden" (change)="onEditImageSelected($event)">
+            <button
+              type="button"
+              class="w-full rounded-lg bg-zinc-800 border border-dashed border-zinc-700 px-3 py-2 mb-2 text-left hover:border-emerald-500 transition"
+              (click)="trackEditCoverInput.click()"
+            >
+              {{ selectedImageFile?.name || 'Choose cover image' }}
+            </button>
+            @if (selectedImageFile) {
+              <button type="button" (click)="removeEditImage()" class="text-xs text-red-400 hover:text-red-300 mb-3">
+                Remove selected image
+              </button>
+            }
+            @if (imagePreview) {
+              <div class="h-20 w-20 overflow-hidden rounded-lg border border-zinc-700 mb-4">
+                <img [src]="imagePreview" class="h-full w-full object-cover" />
+              </div>
+            } @else if (editForm.imageUrl) {
+              <div class="h-20 w-20 overflow-hidden rounded-lg border border-zinc-700 mb-4">
+                <img [src]="editForm.imageUrl" class="h-full w-full object-cover" />
+              </div>
+            }
 
             <div class="flex gap-2">
               <button (click)="saveEdit()" [disabled]="saving" class="btn-emerald px-4 py-2 rounded-lg">

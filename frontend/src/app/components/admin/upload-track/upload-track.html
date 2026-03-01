@@ -120,8 +120,20 @@
         </div>
 
         <div>
-          <label class="block text-xs text-zinc-400 mb-1 uppercase tracking-widest">Image URL (optional)</label>
-          <input [(ngModel)]="imageUrl" class="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2" />
+          <label class="block text-xs text-zinc-400 mb-1 uppercase tracking-widest">Track cover (optional)</label>
+          <input #trackImageInput type="file" accept="image/*" (change)="onImageSelected($event)" class="hidden" />
+          <button
+            type="button"
+            (click)="trackImageInput.click()"
+            class="w-full rounded-lg bg-zinc-900 border border-dashed border-zinc-700 px-3 py-2 text-left hover:border-emerald-500 transition"
+          >
+            {{ selectedImageFile ? selectedImageFile.name : 'Choose cover image' }}
+          </button>
+          @if (imagePreview) {
+            <div class="mt-3 h-20 w-20 overflow-hidden rounded-lg border border-zinc-700">
+              <img [src]="imagePreview" class="h-full w-full object-cover" />
+            </div>
+          }
         </div>
 
         <div>
