@@ -7,6 +7,11 @@ import { ContentService, TrackDto } from '../../../services/content.service';
 import { ArtistService } from '../../../services/artists.service';
 import { firstValueFrom } from 'rxjs';
 
+type ArtistOption = {
+  artistId: string;
+  name: string;
+};
+
 @Component({
   selector: 'app-single-album',
   standalone: true,
@@ -29,16 +34,19 @@ export class SingleAlbum implements OnInit {
 
   albumTracks: Track[] = [];
   private artistNameById: Record<string, string> = {};
+  artists: ArtistOption[] = [];
+  availableGenres: string[] = [];
 
   isEditing = false;
   saving = false;
   selectedFile: File | null = null;
   imagePreview: string | null = null;
+  customGenreInput = '';
 
   editForm = {
     title: '',
-    artistIdsRaw: '',
-    genreIdsRaw: '',
+    selectedArtistIds: [] as string[],
+    selectedGenreIds: [] as string[],
     releaseDate: '',
     imageUrl: '',
   };
@@ -53,7 +61,8 @@ export class SingleAlbum implements OnInit {
 
   ngOnInit() {
     this.detectAdminRole();
-    this.loadArtistsMap();
+    this.loadArtists();
+    this.loadGenres();
 
     this.route.paramMap.subscribe((params) => {
       const id = params.get('id');
@@ -82,13 +91,8 @@ export class SingleAlbum implements OnInit {
           createdAt: item.createdAt ?? '',
         };
 
-        this.editForm = {
-          title: this.album.title,
-          artistIdsRaw: this.album.artistIds.join(', '),
-          genreIdsRaw: this.album.genreIds.join(', '),
-          releaseDate: this.album.releaseDate,
-          imageUrl: this.album.imageUrl ?? '',
-        };
+        this.seedEditForm();
+        this.mergeGenresFromAlbum();
 
         this.contentService.getTracksByAlbum(id).subscribe({
           next: (tracks) => {
@@ -125,30 +129,8 @@ export class SingleAlbum implements OnInit {
     };
   }
 
-  private loadArtistsMap() {
-    this.artistService.getArtists().subscribe({
-      next: (res: any) => {
-        const items = Array.isArray(res?.items) ? res.items : [];
-        this.artistNameById = {};
-        for (const artist of items) {
-          this.artistNameById[String(artist.artistId)] = String(artist.name ?? 'Unknown artist');
-        }
-        this.cdr.detectChanges();
-      },
-      error: (err) => {
-        console.error('Failed to load artists map', err);
-      },
-    });
-  }
-
   onEdit() {
-    this.editForm = {
-      title: this.album.title,
-      artistIdsRaw: this.album.artistIds.join(', '),
-      genreIdsRaw: this.album.genreIds.join(', '),
-      releaseDate: this.album.releaseDate,
-      imageUrl: this.album.imageUrl ?? '',
-    };
+    this.seedEditForm();
     this.isEditing = true;
   }
 
@@ -156,6 +138,52 @@ export class SingleAlbum implements OnInit {
     this.isEditing = false;
     this.selectedFile = null;
     this.imagePreview = null;
+    this.customGenreInput = '';
+  }
+
+  onEditArtistToggle(artistId: string, checked: boolean) {
+    if (checked) {
+      if (!this.editForm.selectedArtistIds.includes(artistId)) {
+        this.editForm.selectedArtistIds = [...this.editForm.selectedArtistIds, artistId];
+      }
+      return;
+    }
+
+    this.editForm.selectedArtistIds = this.editForm.selectedArtistIds.filter((id) => id !== artistId);
+  }
+
+  onEditGenreToggle(genre: string, checked: boolean) {
+    if (checked) {
+      if (!this.editForm.selectedGenreIds.includes(genre)) {
+        this.editForm.selectedGenreIds = [...this.editForm.selectedGenreIds, genre];
+      }
+      return;
+    }
+
+    this.editForm.selectedGenreIds = this.editForm.selectedGenreIds.filter((item) => item !== genre);
+  }
+
+  isEditArtistSelected(artistId: string): boolean {
+    return this.editForm.selectedArtistIds.includes(artistId);
+  }
+
+  isEditGenreSelected(genre: string): boolean {
+    return this.editForm.selectedGenreIds.includes(genre);
+  }
+
+  addCustomGenre() {
+    const genre = this.customGenreInput.trim();
+    if (!genre) return;
+
+    if (!this.availableGenres.includes(genre)) {
+      this.availableGenres = [...this.availableGenres, genre].sort((a, b) => a.localeCompare(b));
+    }
+
+    if (!this.editForm.selectedGenreIds.includes(genre)) {
+      this.editForm.selectedGenreIds = [...this.editForm.selectedGenreIds, genre];
+    }
+
+    this.customGenreInput = '';
   }
 
   onFileSelected(event: Event) {
@@ -176,8 +204,8 @@ export class SingleAlbum implements OnInit {
     if (!this.album.albumId) return;
 
     const title = this.editForm.title.trim();
-    const artistIds = this.editForm.artistIdsRaw.split(',').map((x) => x.trim()).filter(Boolean);
-    const genreIds = this.editForm.genreIdsRaw.split(',').map((x) => x.trim()).filter(Boolean);
+    const artistIds = [...new Set(this.editForm.selectedArtistIds.map((id) => id.trim()).filter(Boolean))];
+    const genreIds = [...new Set(this.editForm.selectedGenreIds.map((genre) => genre.trim()).filter(Boolean))];
 
     if (!title || artistIds.length === 0) {
       alert('Album title and at least one artist are required.');
@@ -233,6 +261,7 @@ export class SingleAlbum implements OnInit {
       this.isEditing = false;
       this.selectedFile = null;
       this.imagePreview = null;
+      this.customGenreInput = '';
       this.saving = false;
       this.cdr.detectChanges();
     } catch (err) {
@@ -261,6 +290,62 @@ export class SingleAlbum implements OnInit {
   getArtistNames(artistIds: string[]) {
     if (!artistIds?.length) return 'Unknown artist';
     return artistIds.map((id) => this.artistNameById[id] ?? id).join(', ');
+  }
+
+  private seedEditForm() {
+    this.editForm = {
+      title: this.album.title,
+      selectedArtistIds: [...(this.album.artistIds ?? [])],
+      selectedGenreIds: [...(this.album.genreIds ?? [])],
+      releaseDate: this.album.releaseDate,
+      imageUrl: this.album.imageUrl ?? '',
+    };
+  }
+
+  private loadArtists() {
+    this.artistService.getArtists().subscribe({
+      next: (res: any) => {
+        const items = Array.isArray(res?.items) ? res.items : [];
+        this.artistNameById = {};
+        this.artists = items
+          .map((artist: any) => ({
+            artistId: String(artist.artistId ?? '').trim(),
+            name: String(artist.name ?? 'Unknown artist'),
+          }))
+          .filter((artist: ArtistOption) => !!artist.artistId)
+          .sort((a: ArtistOption, b: ArtistOption) => a.name.localeCompare(b.name));
+
+        for (const artist of this.artists) {
+          this.artistNameById[artist.artistId] = artist.name;
+        }
+
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        console.error('Failed to load artists map', err);
+      },
+    });
+  }
+
+  private loadGenres() {
+    this.contentService.getDiscoverGenres().subscribe({
+      next: (res) => {
+        const genres = Array.isArray(res?.genres)
+          ? res.genres.map((genre) => String(genre).trim()).filter(Boolean)
+          : [];
+        this.availableGenres = Array.from(new Set(genres)).sort((a, b) => a.localeCompare(b));
+        this.mergeGenresFromAlbum();
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        console.error('Failed to load genres', err);
+      },
+    });
+  }
+
+  private mergeGenresFromAlbum() {
+    const merged = new Set<string>([...this.availableGenres, ...(this.album.genreIds ?? [])]);
+    this.availableGenres = Array.from(merged).sort((a, b) => a.localeCompare(b));
   }
 
   private detectAdminRole() {

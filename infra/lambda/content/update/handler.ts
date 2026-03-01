@@ -34,6 +34,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
 
     const body = JSON.parse(event.body || "{}");
     const updates: string[] = [];
+    const removes: string[] = [];
     const names: Record<string, string> = {};
     const values: Record<string, unknown> = {};
 
@@ -56,32 +57,52 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     }
 
     if (typeof body.albumId === "string") {
+      const albumId = body.albumId.trim();
       names["#albumId"] = "albumId";
-      values[":albumId"] = body.albumId.trim();
-      updates.push("#albumId = :albumId");
+      if (albumId) {
+        values[":albumId"] = albumId;
+        updates.push("#albumId = :albumId");
+      } else {
+        removes.push("#albumId");
+      }
     }
 
     if (typeof body.imageUrl === "string") {
+      const imageUrl = body.imageUrl.trim();
       names["#imageUrl"] = "imageUrl";
-      values[":imageUrl"] = body.imageUrl.trim();
-      updates.push("#imageUrl = :imageUrl");
+      if (imageUrl) {
+        values[":imageUrl"] = imageUrl;
+        updates.push("#imageUrl = :imageUrl");
+      } else {
+        removes.push("#imageUrl");
+      }
     }
 
-    if (!updates.length) {
+    if (!updates.length && !removes.length) {
       return { statusCode: 400, headers, body: JSON.stringify({ message: "Nothing to update" }) };
     }
 
-    names["#updatedAt"] = "updatedAt";
-    values[":updatedAt"] = new Date().toISOString();
-    updates.push("#updatedAt = :updatedAt");
+    if (updates.length > 0) {
+      names["#updatedAt"] = "updatedAt";
+      values[":updatedAt"] = new Date().toISOString();
+      updates.push("#updatedAt = :updatedAt");
+    }
+
+    const updateParts: string[] = [];
+    if (updates.length > 0) {
+      updateParts.push(`SET ${updates.join(", ")}`);
+    }
+    if (removes.length > 0) {
+      updateParts.push(`REMOVE ${removes.join(", ")}`);
+    }
 
     await ddb.send(
       new UpdateCommand({
         TableName: process.env.TRACKS_TABLE!,
         Key: { trackId },
-        UpdateExpression: `SET ${updates.join(", ")}`,
+        UpdateExpression: updateParts.join(" "),
         ExpressionAttributeNames: names,
-        ExpressionAttributeValues: values,
+        ExpressionAttributeValues: Object.keys(values).length ? values : undefined,
       })
     );
 

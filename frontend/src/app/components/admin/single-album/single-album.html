@@ -76,22 +76,59 @@
       <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" (click)="cancelEdit()"></div>
 
-        <div class="relative w-full max-w-2xl rounded-2xl border border-zinc-700 bg-zinc-900 p-6">
+        <div class="relative w-full max-w-2xl rounded-2xl border border-zinc-700 bg-zinc-900 p-6 max-h-[90vh] overflow-auto">
           <button class="absolute top-3 right-4 text-zinc-400 hover:text-white text-xl" (click)="cancelEdit()">×</button>
 
           <h2 class="text-xl font-bold mb-4">Edit Album</h2>
 
           <label class="block text-xs text-zinc-400 mb-1">Title</label>
-          <input [(ngModel)]="editForm.title" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-3" />
+          <input [(ngModel)]="editForm.title" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-4" />
 
-          <label class="block text-xs text-zinc-400 mb-1">Artist IDs (comma)</label>
-          <input [(ngModel)]="editForm.artistIdsRaw" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-3" />
+          <label class="block text-xs text-zinc-400 mb-2">Artists (multiple select)</label>
+          <div class="w-full rounded-lg bg-zinc-800 border border-zinc-700 p-3 mb-4 max-h-40 overflow-auto">
+            @for (artist of artists; track artist.artistId) {
+              <label class="flex items-center gap-2 py-1 text-sm">
+                <input
+                  type="checkbox"
+                  [checked]="isEditArtistSelected(artist.artistId)"
+                  (change)="onEditArtistToggle(artist.artistId, $any($event.target).checked)"
+                />
+                <span>{{ artist.name }}</span>
+              </label>
+            } @empty {
+              <p class="text-xs text-zinc-400 italic">No artists available.</p>
+            }
+          </div>
 
-          <label class="block text-xs text-zinc-400 mb-1">Genres (comma)</label>
-          <input [(ngModel)]="editForm.genreIdsRaw" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-3" />
+          <label class="block text-xs text-zinc-400 mb-2">Genres (multiple select)</label>
+          <div class="w-full rounded-lg bg-zinc-800 border border-zinc-700 p-3 mb-3 max-h-40 overflow-auto">
+            @for (genre of availableGenres; track genre) {
+              <label class="flex items-center gap-2 py-1 text-sm">
+                <input
+                  type="checkbox"
+                  [checked]="isEditGenreSelected(genre)"
+                  (change)="onEditGenreToggle(genre, $any($event.target).checked)"
+                />
+                <span>{{ genre }}</span>
+              </label>
+            } @empty {
+              <p class="text-xs text-zinc-400 italic">No genres available.</p>
+            }
+          </div>
+
+          <div class="flex gap-2 mb-4">
+            <input
+              [(ngModel)]="customGenreInput"
+              placeholder="Add custom genre"
+              class="flex-1 rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 text-sm"
+            />
+            <button type="button" (click)="addCustomGenre()" class="px-3 py-2 rounded-lg border border-zinc-600 text-sm hover:border-emerald-500">
+              Add
+            </button>
+          </div>
 
           <label class="block text-xs text-zinc-400 mb-1">Release date</label>
-          <input type="date" [(ngModel)]="editForm.releaseDate" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-3" />
+          <input type="date" [(ngModel)]="editForm.releaseDate" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-4" />
 
           <label class="block text-xs text-zinc-400 mb-1">Image URL</label>
           <input [(ngModel)]="editForm.imageUrl" class="w-full rounded-lg bg-zinc-800 border border-zinc-700 px-3 py-2 mb-3" />
