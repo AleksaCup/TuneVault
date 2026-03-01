@@ -1,64 +1,147 @@
-<div class="max-w-2xl mx-auto p-6 text-zinc-100">
-  <h1 class="text-2xl font-bold mb-6">Upload Track</h1>
+<div class="min-h-screen bg-black text-zinc-100 flex justify-center">
+  <div class="w-full max-w-4xl px-12 py-16">
 
-  <div class="space-y-4">
-    <div>
-      <label class="block text-sm mb-1">Title *</label>
-      <input [(ngModel)]="title" class="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2" />
+    <div class="flex justify-between items-center mb-12">
+      <button routerLink="/admin-home-dashboard" class="text-zinc-500 hover:text-white transition text-sm flex items-center gap-2">
+        ← Back to Dashboard
+      </button>
+      <span class="text-zinc-500 text-xs uppercase tracking-[0.25em]">Upload Content</span>
     </div>
 
-    <div>
-      <label class="block text-sm mb-1">Artists * (select one or more)</label>
+    <div class="card-bg rounded-[2rem] border border-zinc-800 p-8">
+      <h1 class="text-3xl font-black tracking-tight mb-2">Upload Track</h1>
+      <p class="text-zinc-400 text-sm mb-8">Use existing artists, genres and albums for consistent metadata.</p>
 
-      <div *ngIf="loadingArtists" class="text-xs text-zinc-400">Loading artists...</div>
-
-      <div *ngIf="!loadingArtists" class="rounded-lg bg-zinc-900 border border-zinc-700 p-3 max-h-44 overflow-auto">
-        <div *ngFor="let artist of artists" class="flex items-center gap-2 py-1">
-          <input
-            type="checkbox"
-            [checked]="isArtistSelected(artist.artistId)"
-            (change)="onArtistCheckboxChange(artist.artistId, $any($event.target).checked)"
-          />
-          <span>{{ artist.name }}</span>
+      <div class="space-y-5">
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1 uppercase tracking-widest">Title *</label>
+          <input [(ngModel)]="title" class="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2" />
         </div>
 
-        <p *ngIf="artists.length === 0" class="text-xs text-zinc-500">
-          No artists found. Create artist first from Admin dashboard.
-        </p>
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label class="block text-xs text-zinc-400 uppercase tracking-widest">Artists * (multiple)</label>
+            @if (artistsLoadError) {
+              <button type="button" (click)="retryArtists()" class="text-xs text-emerald-400 hover:text-emerald-300">Retry</button>
+            }
+          </div>
+
+          @if (loadingArtists) {
+            <div class="text-xs text-zinc-400">Loading artists...</div>
+          } @else {
+            <div class="rounded-lg bg-zinc-900 border border-zinc-700 p-3 max-h-44 overflow-auto">
+              @for (artist of artists; track artist.artistId) {
+                <label class="flex items-center gap-2 py-1">
+                  <input
+                    type="checkbox"
+                    [checked]="isArtistSelected(artist.artistId)"
+                    (change)="onArtistCheckboxChange(artist.artistId, $any($event.target).checked)"
+                  />
+                  <span>{{ artist.name }}</span>
+                </label>
+              } @empty {
+                <p class="text-xs text-zinc-500">No artists found. Create artist first from Admin dashboard.</p>
+              }
+            </div>
+          }
+
+          @if (artistsLoadError) {
+            <p class="text-xs text-red-400 mt-1">{{ artistsLoadError }}</p>
+          }
+
+          <p class="text-xs text-zinc-400 mt-1">Selected: {{ selectedArtistIds.length }}</p>
+        </div>
+
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label class="block text-xs text-zinc-400 uppercase tracking-widest">Genres (multiple)</label>
+            @if (genresLoadError) {
+              <button type="button" (click)="retryGenres()" class="text-xs text-emerald-400 hover:text-emerald-300">Retry</button>
+            }
+          </div>
+
+          @if (loadingGenres) {
+            <div class="text-xs text-zinc-400">Loading genres...</div>
+          } @else {
+            <div class="rounded-lg bg-zinc-900 border border-zinc-700 p-3 max-h-44 overflow-auto">
+              @for (genre of availableGenres; track genre) {
+                <label class="flex items-center gap-2 py-1">
+                  <input
+                    type="checkbox"
+                    [checked]="isGenreSelected(genre)"
+                    (change)="onGenreCheckboxChange(genre, $any($event.target).checked)"
+                  />
+                  <span>{{ genre }}</span>
+                </label>
+              } @empty {
+                <p class="text-xs text-zinc-500">No genres available.</p>
+              }
+            </div>
+          }
+
+          @if (genresLoadError) {
+            <p class="text-xs text-red-400 mt-1">{{ genresLoadError }}</p>
+          }
+
+          <div class="flex gap-2 mt-2">
+            <input
+              [(ngModel)]="customGenreInput"
+              placeholder="Add custom genre"
+              class="flex-1 rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-sm"
+            />
+            <button type="button" (click)="addCustomGenre()" class="px-3 py-2 rounded-lg border border-zinc-600 text-sm hover:border-emerald-500">
+              Add
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label class="block text-xs text-zinc-400 uppercase tracking-widest">Album</label>
+            @if (albumsLoadError) {
+              <button type="button" (click)="retryAlbums()" class="text-xs text-emerald-400 hover:text-emerald-300">Retry</button>
+            }
+          </div>
+
+          <select [(ngModel)]="selectedAlbumId" class="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2" [disabled]="loadingAlbums">
+            <option value="">No album</option>
+            @for (album of albums; track album.albumId) {
+              <option [value]="album.albumId">{{ album.title }}</option>
+            }
+          </select>
+
+          @if (loadingAlbums) {
+            <p class="text-xs text-zinc-400 mt-1">Loading albums...</p>
+          }
+
+          @if (albumsLoadError) {
+            <p class="text-xs text-red-400 mt-1">{{ albumsLoadError }}</p>
+          }
+        </div>
+
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1 uppercase tracking-widest">Image URL (optional)</label>
+          <input [(ngModel)]="imageUrl" class="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2" />
+        </div>
+
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1 uppercase tracking-widest">Audio file *</label>
+          <input type="file" accept="audio/*" (change)="onFileSelected($event)" class="block w-full text-sm text-zinc-300" />
+          @if (selectedFile) {
+            <p class="text-xs text-zinc-400 mt-1">
+              {{ selectedFile.name }} | {{ selectedFile.type || 'audio/mpeg' }} | {{ selectedFile.size }} bytes
+            </p>
+          }
+        </div>
+
+        <button
+          (click)="upload()"
+          [disabled]="uploading || loadingArtists || loadingAlbums || loadingGenres"
+          class="btn-emerald px-6 py-2 rounded-xl font-semibold disabled:opacity-50"
+        >
+          {{ uploading ? 'Uploading...' : 'Upload Track' }}
+        </button>
       </div>
-
-      <p class="text-xs text-zinc-400 mt-1">Selected: {{ selectedArtistIds.length }}</p>
     </div>
-
-    <div>
-      <label class="block text-sm mb-1">Genres (comma separated)</label>
-      <input [(ngModel)]="genreIdsRaw" class="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2" />
-    </div>
-
-    <div>
-      <label class="block text-sm mb-1">Album ID (optional)</label>
-      <input [(ngModel)]="albumId" class="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2" />
-    </div>
-
-    <div>
-      <label class="block text-sm mb-1">Image URL (optional)</label>
-      <input [(ngModel)]="imageUrl" class="w-full rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2" />
-    </div>
-
-    <div>
-      <label class="block text-sm mb-1">Audio file *</label>
-      <input type="file" accept="audio/*" (change)="onFileSelected($event)" />
-      <p class="text-xs text-zinc-400 mt-1" *ngIf="selectedFile">
-        {{ selectedFile.name }} | {{ selectedFile.type || 'audio/mpeg' }} | {{ selectedFile.size }} bytes
-      </p>
-    </div>
-
-    <button
-      (click)="upload()"
-      [disabled]="uploading || loadingArtists"
-      class="rounded-xl bg-emerald-500 px-4 py-2 font-semibold text-zinc-950 hover:bg-emerald-400 transition disabled:opacity-50"
-    >
-      {{ uploading ? 'Uploading...' : 'Upload' }}
-    </button>
   </div>
 </div>

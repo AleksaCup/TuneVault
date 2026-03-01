@@ -30,7 +30,8 @@
     isAdmin = false;
 
     showEditModal = false;
-    genresInput = '';
+    availableGenres: string[] = [];
+    customGenreInput = '';
     editData: UpdateArtistDTO = {
       name: '',
       biography: '',
@@ -55,6 +56,7 @@
         const id = params.get('id');
         if (id) {
           this.detectAdminRole();
+          this.loadGenres();
           this.loadArtistData(id);
         }
       });
@@ -150,7 +152,7 @@
         imageUrl: this.artist.imageUrl ?? ''
       };
 
-      this.genresInput = this.editData.genres.join(', ');
+      this.mergeGenresFromArtist();
       this.showEditModal = true;
     }
 
@@ -162,7 +164,7 @@
       return (
         this.editData.name.trim().length > 0 &&
         this.editData.biography.trim().length > 0 &&
-        this.genresInput.trim().length > 0
+        this.editData.genres.length > 0
       );
     }
 
@@ -191,15 +193,10 @@
           if (!uploadResponse.ok) throw new Error('S3 upload failed');
           finalImageUrl = presign.uploadUrl.split('?')[0];
         }
-        const finalGenres = this.genresInput
-          .split(',')
-          .map(g => g.trim())
-          .filter(g => g !== '');
-
         const payload: UpdateArtistDTO & { imageUrl?: string } = {
           name: this.editData.name,
           biography: this.editData.biography,
-          genres: finalGenres,
+          genres: this.editData.genres,
           imageUrl: finalImageUrl ?? ''
         };
 
@@ -235,7 +232,7 @@
       this.selectedFile = null;
       this.imagePreview = null;
       this.editData = { name: '', biography: '', genres: [] , imageUrl: ''};
-      this.genresInput = '';
+      this.customGenreInput = '';
       this.cdr.detectChanges();
     }
 
@@ -295,6 +292,57 @@
     isSubscribedTo(genre: string): boolean {
       return this.subscribedGenres.has(genre);
     }
-  }
 
+    onEditGenreToggle(genre: string, checked: boolean) {
+      if (checked) {
+        if (!this.editData.genres.includes(genre)) {
+          this.editData.genres = [...this.editData.genres, genre];
+        }
+        return;
+      }
+
+      this.editData.genres = this.editData.genres.filter((item) => item !== genre);
+    }
+
+    isEditGenreSelected(genre: string): boolean {
+      return this.editData.genres.includes(genre);
+    }
+
+    addCustomGenre() {
+      const genre = this.customGenreInput.trim();
+      if (!genre) return;
+
+      if (!this.availableGenres.includes(genre)) {
+        this.availableGenres = [...this.availableGenres, genre].sort((a, b) => a.localeCompare(b));
+      }
+
+      if (!this.editData.genres.includes(genre)) {
+        this.editData.genres = [...this.editData.genres, genre];
+      }
+
+      this.customGenreInput = '';
+    }
+
+    private loadGenres() {
+      this.contentService.getDiscoverGenres().subscribe({
+        next: (res) => {
+          const genres = Array.isArray(res?.genres)
+            ? res.genres.map((genre) => String(genre).trim()).filter(Boolean)
+            : [];
+
+          this.availableGenres = Array.from(new Set(genres)).sort((a, b) => a.localeCompare(b));
+          this.mergeGenresFromArtist();
+          this.cdr.detectChanges();
+        },
+        error: (err) => {
+          console.error('Failed to load genres', err);
+        },
+      });
+    }
+
+    private mergeGenresFromArtist() {
+      const merged = new Set<string>([...this.availableGenres, ...(this.editData.genres ?? [])]);
+      this.availableGenres = Array.from(merged).sort((a, b) => a.localeCompare(b));
+    }
+  }
 

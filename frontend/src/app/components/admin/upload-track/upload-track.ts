@@ -1,18 +1,24 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
-import { ContentService } from '../../../services/content.service';
-import { ArtistService } from '../../../services/artists.service';
-import { firstValueFrom } from 'rxjs';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { ArtistService } from '../../../services/artists.service';
+import { ContentService } from '../../../services/content.service';
 
 type ArtistOption = {
   artistId: string;
   name: string;
 };
 
+type AlbumOption = {
+  albumId: string;
+  title: string;
+};
+
 @Component({
   selector: 'app-upload-track',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   standalone: true,
   templateUrl: './upload-track.html',
   styleUrl: './upload-track.css',
@@ -21,47 +27,45 @@ export class UploadTrack implements OnInit {
   selectedFile?: File;
 
   title = '';
-  genreIdsRaw = '';
-  albumId = '';
+  selectedAlbumId = '';
   imageUrl = '';
 
   artists: ArtistOption[] = [];
+  albums: AlbumOption[] = [];
+  availableGenres: string[] = [];
+
   selectedArtistIds: string[] = [];
+  selectedGenreIds: string[] = [];
+  customGenreInput = '';
 
   uploading = false;
   loadingArtists = false;
+  loadingAlbums = false;
+  loadingGenres = false;
+
+  artistsLoadError = '';
+  albumsLoadError = '';
+  genresLoadError = '';
 
   constructor(
     private contentService: ContentService,
-    private artistService: ArtistService
+    private artistService: ArtistService,
   ) {}
 
   ngOnInit(): void {
-    this.loadArtists();
+    this.loadOptions();
   }
 
-  private loadArtists() {
-    this.loadingArtists = true;
-    this.artistService.getArtists().subscribe({
-      next: (res: any) => {
-        const raw = Array.isArray(res?.items)
-          ? res.items
-          : Array.isArray(res)
-          ? res
-          : [];
+  retryArtists() {
+    this.loadArtists(0);
+  }
 
-        this.artists = raw.map((a: any) => ({
-          artistId: String(a.artistId ?? ''),
-          name: String(a.name ?? 'Unknown artist'),
-        })).filter((a: ArtistOption) => !!a.artistId);
+  retryAlbums() {
+    this.loadAlbums(0);
+  }
 
-        this.loadingArtists = false;
-      },
-      error: (err: any) => {
-        console.error('Failed to load artists', err);
-        this.loadingArtists = false;
-      },
-    });
+  retryGenres() {
+    this.loadGenres(0);
   }
 
   onArtistCheckboxChange(artistId: string, checked: boolean) {
@@ -69,13 +73,44 @@ export class UploadTrack implements OnInit {
       if (!this.selectedArtistIds.includes(artistId)) {
         this.selectedArtistIds = [...this.selectedArtistIds, artistId];
       }
-    } else {
-      this.selectedArtistIds = this.selectedArtistIds.filter((id) => id !== artistId);
+      return;
     }
+
+    this.selectedArtistIds = this.selectedArtistIds.filter((id) => id !== artistId);
+  }
+
+  onGenreCheckboxChange(genre: string, checked: boolean) {
+    if (checked) {
+      if (!this.selectedGenreIds.includes(genre)) {
+        this.selectedGenreIds = [...this.selectedGenreIds, genre];
+      }
+      return;
+    }
+
+    this.selectedGenreIds = this.selectedGenreIds.filter((item) => item !== genre);
   }
 
   isArtistSelected(artistId: string): boolean {
     return this.selectedArtistIds.includes(artistId);
+  }
+
+  isGenreSelected(genre: string): boolean {
+    return this.selectedGenreIds.includes(genre);
+  }
+
+  addCustomGenre() {
+    const genre = this.customGenreInput.trim();
+    if (!genre) return;
+
+    if (!this.availableGenres.includes(genre)) {
+      this.availableGenres = [...this.availableGenres, genre].sort((a, b) => a.localeCompare(b));
+    }
+
+    if (!this.selectedGenreIds.includes(genre)) {
+      this.selectedGenreIds = [...this.selectedGenreIds, genre];
+    }
+
+    this.customGenreInput = '';
   }
 
   onFileSelected(event: Event) {
@@ -91,17 +126,15 @@ export class UploadTrack implements OnInit {
       return;
     }
 
-    const genreIds = this.genreIdsRaw
-      .split(',')
-      .map((x) => x.trim())
-      .filter((x) => x.length > 0);
+    const genreIds = [...new Set(this.selectedGenreIds.map((genre) => genre.trim()).filter(Boolean))];
 
     try {
       this.uploading = true;
 
       const extension = this.selectedFile.name.split('.').pop() || 'mp3';
       const contentType = this.selectedFile.type || 'audio/mpeg';
-      const folder = 'tracks'
+      const folder = 'tracks';
+
       const presign = await firstValueFrom(this.contentService.getPresignedUrl(extension, contentType, folder));
       const uploadResponse = await fetch(presign.uploadUrl, {
         method: 'PUT',
@@ -117,29 +150,28 @@ export class UploadTrack implements OnInit {
 
       await firstValueFrom(
         this.contentService.completeUpload({
-          title: this.title.trim(),                 // naziv
+          title: this.title.trim(),
           s3Key: presign.s3Key,
-          artistIds: this.selectedArtistIds,        // 1+ artista
-          genreIds,                                 // žanrovi
-          albumId: this.albumId.trim() || undefined,// optional single/album
+          artistIds: this.selectedArtistIds,
+          genreIds,
+          albumId: this.selectedAlbumId || undefined,
           imageUrl: this.imageUrl.trim() || undefined,
-
-          filename: this.selectedFile.name,         // naziv datoteke
-          fileType: contentType,                    // tip
-          fileSize: this.selectedFile.size,         // veličina
-          fileCreatedAt: undefined,                 // browser usually can’t reliably give true creation time
-          fileLastModified: new Date(this.selectedFile.lastModified).toISOString(), // poslednja izmena
+          filename: this.selectedFile.name,
+          fileType: contentType,
+          fileSize: this.selectedFile.size,
+          fileCreatedAt: undefined,
+          fileLastModified: new Date(this.selectedFile.lastModified).toISOString(),
         })
       );
-
 
       alert('Upload successful');
 
       this.title = '';
-      this.genreIdsRaw = '';
-      this.albumId = '';
+      this.selectedAlbumId = '';
       this.imageUrl = '';
       this.selectedArtistIds = [];
+      this.selectedGenreIds = [];
+      this.customGenreInput = '';
       this.selectedFile = undefined;
     } catch (err) {
       console.error(err);
@@ -147,5 +179,99 @@ export class UploadTrack implements OnInit {
     } finally {
       this.uploading = false;
     }
+  }
+
+  private loadOptions() {
+    this.loadArtists(0);
+    this.loadAlbums(0);
+    this.loadGenres(0);
+  }
+
+  private loadArtists(retryCount: number) {
+    this.loadingArtists = true;
+    this.artistsLoadError = '';
+
+    this.artistService.getArtists().subscribe({
+      next: (res: any) => {
+        const raw = Array.isArray(res?.items)
+          ? res.items
+          : Array.isArray(res)
+            ? res
+            : [];
+
+        this.artists = raw
+          .map((artist: any) => ({
+            artistId: String(artist.artistId ?? '').trim(),
+            name: String(artist.name ?? 'Unknown artist'),
+          }))
+          .filter((artist: ArtistOption) => !!artist.artistId)
+          .sort((a: ArtistOption, b: ArtistOption) => a.name.localeCompare(b.name));
+
+        this.loadingArtists = false;
+      },
+      error: (err: any) => {
+        console.error('Failed to load artists', err);
+        if (retryCount < 2) {
+          setTimeout(() => this.loadArtists(retryCount + 1), 700);
+          return;
+        }
+        this.loadingArtists = false;
+        this.artistsLoadError = 'Could not load artists. Try again.';
+      },
+    });
+  }
+
+  private loadAlbums(retryCount: number) {
+    this.loadingAlbums = true;
+    this.albumsLoadError = '';
+
+    this.contentService.getAlbums().subscribe({
+      next: (res) => {
+        const raw = Array.isArray(res?.items) ? res.items : [];
+        this.albums = raw
+          .map((album) => ({
+            albumId: String(album.albumId ?? '').trim(),
+            title: String(album.title ?? 'Untitled album'),
+          }))
+          .filter((album: AlbumOption) => !!album.albumId)
+          .sort((a: AlbumOption, b: AlbumOption) => a.title.localeCompare(b.title));
+
+        this.loadingAlbums = false;
+      },
+      error: (err) => {
+        console.error('Failed to load albums', err);
+        if (retryCount < 2) {
+          setTimeout(() => this.loadAlbums(retryCount + 1), 700);
+          return;
+        }
+        this.loadingAlbums = false;
+        this.albumsLoadError = 'Could not load albums. Try again.';
+      },
+    });
+  }
+
+  private loadGenres(retryCount: number) {
+    this.loadingGenres = true;
+    this.genresLoadError = '';
+
+    this.contentService.getDiscoverGenres().subscribe({
+      next: (res) => {
+        const genres = Array.isArray(res?.genres)
+          ? res.genres.map((genre) => String(genre).trim()).filter(Boolean)
+          : [];
+
+        this.availableGenres = Array.from(new Set(genres)).sort((a, b) => a.localeCompare(b));
+        this.loadingGenres = false;
+      },
+      error: (err) => {
+        console.error('Failed to load genres', err);
+        if (retryCount < 2) {
+          setTimeout(() => this.loadGenres(retryCount + 1), 700);
+          return;
+        }
+        this.loadingGenres = false;
+        this.genresLoadError = 'Could not load genres. Try again.';
+      },
+    });
   }
 }

@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { AlbumCard, ArtistCard, TrackCard } from '../../../models';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { ArtistService } from '../../../services/artists.service';
 import { ContentService } from '../../../services/content.service';
 import { FormsModule } from '@angular/forms';
@@ -36,18 +36,32 @@ export class AdminHomeDashboard implements OnInit {
   artistForm = {
     name: '',
     biography: '',
-    genresRaw: '',
     imageUrl: ''
   };
 
   albumForm = {
     title: '',
-    genresRaw: '',
     releaseDate: '',
     imageUrl: '',
   };
 
+  trackForm = {
+    title: '',
+    albumId: '',
+    imageUrl: '',
+  };
+
   selectedAlbumArtistIds: string[] = [];
+  selectedTrackArtistIds: string[] = [];
+  availableGenres: string[] = [];
+  selectedArtistGenreIds: string[] = [];
+  selectedAlbumGenreIds: string[] = [];
+  selectedTrackGenreIds: string[] = [];
+  customArtistGenreInput = '';
+  customAlbumGenreInput = '';
+  customTrackGenreInput = '';
+
+  selectedTrackAudioFile: File | null = null;
 
 
   loading = false;
@@ -55,14 +69,14 @@ export class AdminHomeDashboard implements OnInit {
   constructor(
     private artistService: ArtistService,
     private cdr: ChangeDetectorRef,
-    private contentService: ContentService,
-    private router: Router
+    private contentService: ContentService
   ) {}
 
   ngOnInit() {
     this.loadTracks();
     this.loadAlbums();
     this.loadArtists();
+    this.loadGenres();
   }
 
   private loadTracks() {
@@ -124,6 +138,22 @@ export class AdminHomeDashboard implements OnInit {
         this.artists = [];
         this.artistNameById = {};
         this.cdr.detectChanges();
+      },
+    });
+  }
+
+  private loadGenres() {
+    this.contentService.getDiscoverGenres().subscribe({
+      next: (res) => {
+        const genres = Array.isArray(res?.genres)
+          ? res.genres.map((genre) => String(genre).trim()).filter(Boolean)
+          : [];
+
+        this.availableGenres = Array.from(new Set(genres)).sort((a, b) => a.localeCompare(b));
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        console.error('Failed to load genres:', err);
       },
     });
   }
@@ -200,8 +230,7 @@ getArtistNames(artistIds: unknown) {
     }
 
     if (type === 'track') {
-      this.closeDialog();
-      this.router.navigate(['/upload-track']);
+      this.currentStep = 4;
       return;
     }
 
@@ -212,7 +241,7 @@ getArtistNames(artistIds: unknown) {
   }
 
   async onSubmitArtist() {
-    if (!this.artistForm.name.trim()) return;
+    if (!this.artistForm.name.trim() || this.selectedArtistGenreIds.length === 0) return;
 
     this.loading = true;
     let finalImageUrl = this.artistForm.imageUrl.trim();
@@ -239,15 +268,10 @@ getArtistNames(artistIds: unknown) {
         finalImageUrl = presign.uploadUrl.split('?')[0];
       }
 
-      const genres = this.artistForm.genresRaw
-        .split(',')
-        .map((g) => g.trim())
-        .filter((g) => g !== '');
-
       const payload = {
         name: this.artistForm.name,
         biography: this.artistForm.biography,
-        genres,
+        genres: this.selectedArtistGenreIds,
         imageUrl: finalImageUrl || undefined
       };
 
@@ -275,16 +299,27 @@ getArtistNames(artistIds: unknown) {
     this.selectedFile = null;
     this.imagePreview = null;
     this.selectedAlbumArtistIds = [];
+    this.selectedTrackArtistIds = [];
+    this.selectedArtistGenreIds = [];
+    this.selectedAlbumGenreIds = [];
+    this.selectedTrackGenreIds = [];
+    this.customArtistGenreInput = '';
+    this.customAlbumGenreInput = '';
+    this.customTrackGenreInput = '';
+    this.selectedTrackAudioFile = null;
     this.artistForm = {
       name: '',
       biography: '',
-      genresRaw: '',
       imageUrl: ''
     };
     this.albumForm = {
       title: '',
-      genresRaw: '',
       releaseDate: '',
+      imageUrl: '',
+    };
+    this.trackForm = {
+      title: '',
+      albumId: '',
       imageUrl: '',
     };
   }
@@ -319,6 +354,169 @@ getArtistNames(artistIds: unknown) {
     return this.selectedAlbumArtistIds.includes(artistId);
   }
 
+  onArtistGenreToggle(genre: string, checked: boolean) {
+    if (checked) {
+      if (!this.selectedArtistGenreIds.includes(genre)) {
+        this.selectedArtistGenreIds = [...this.selectedArtistGenreIds, genre];
+      }
+      return;
+    }
+
+    this.selectedArtistGenreIds = this.selectedArtistGenreIds.filter((item) => item !== genre);
+  }
+
+  isArtistGenreSelected(genre: string): boolean {
+    return this.selectedArtistGenreIds.includes(genre);
+  }
+
+  addCustomArtistGenre() {
+    const genre = this.customArtistGenreInput.trim();
+    if (!genre) return;
+
+    if (!this.availableGenres.includes(genre)) {
+      this.availableGenres = [...this.availableGenres, genre].sort((a, b) => a.localeCompare(b));
+    }
+
+    if (!this.selectedArtistGenreIds.includes(genre)) {
+      this.selectedArtistGenreIds = [...this.selectedArtistGenreIds, genre];
+    }
+
+    this.customArtistGenreInput = '';
+  }
+
+  onAlbumGenreToggle(genre: string, checked: boolean) {
+    if (checked) {
+      if (!this.selectedAlbumGenreIds.includes(genre)) {
+        this.selectedAlbumGenreIds = [...this.selectedAlbumGenreIds, genre];
+      }
+      return;
+    }
+
+    this.selectedAlbumGenreIds = this.selectedAlbumGenreIds.filter((item) => item !== genre);
+  }
+
+  isAlbumGenreSelected(genre: string): boolean {
+    return this.selectedAlbumGenreIds.includes(genre);
+  }
+
+  addCustomAlbumGenre() {
+    const genre = this.customAlbumGenreInput.trim();
+    if (!genre) return;
+
+    if (!this.availableGenres.includes(genre)) {
+      this.availableGenres = [...this.availableGenres, genre].sort((a, b) => a.localeCompare(b));
+    }
+
+    if (!this.selectedAlbumGenreIds.includes(genre)) {
+      this.selectedAlbumGenreIds = [...this.selectedAlbumGenreIds, genre];
+    }
+
+    this.customAlbumGenreInput = '';
+  }
+
+  onTrackArtistCheckboxChange(artistId: string, checked: boolean) {
+    if (checked) {
+      if (!this.selectedTrackArtistIds.includes(artistId)) {
+        this.selectedTrackArtistIds = [...this.selectedTrackArtistIds, artistId];
+      }
+      return;
+    }
+
+    this.selectedTrackArtistIds = this.selectedTrackArtistIds.filter((id) => id !== artistId);
+  }
+
+  isTrackArtistSelected(artistId: string): boolean {
+    return this.selectedTrackArtistIds.includes(artistId);
+  }
+
+  onTrackGenreToggle(genre: string, checked: boolean) {
+    if (checked) {
+      if (!this.selectedTrackGenreIds.includes(genre)) {
+        this.selectedTrackGenreIds = [...this.selectedTrackGenreIds, genre];
+      }
+      return;
+    }
+
+    this.selectedTrackGenreIds = this.selectedTrackGenreIds.filter((item) => item !== genre);
+  }
+
+  isTrackGenreSelected(genre: string): boolean {
+    return this.selectedTrackGenreIds.includes(genre);
+  }
+
+  addCustomTrackGenre() {
+    const genre = this.customTrackGenreInput.trim();
+    if (!genre) return;
+
+    if (!this.availableGenres.includes(genre)) {
+      this.availableGenres = [...this.availableGenres, genre].sort((a, b) => a.localeCompare(b));
+    }
+
+    if (!this.selectedTrackGenreIds.includes(genre)) {
+      this.selectedTrackGenreIds = [...this.selectedTrackGenreIds, genre];
+    }
+
+    this.customTrackGenreInput = '';
+  }
+
+  onTrackAudioSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    this.selectedTrackAudioFile = input.files?.[0] ?? null;
+  }
+
+  async onSubmitTrack() {
+    if (!this.selectedTrackAudioFile || !this.trackForm.title.trim() || this.selectedTrackArtistIds.length === 0) {
+      alert('Title, at least one artist and audio file are required.');
+      return;
+    }
+
+    this.loading = true;
+
+    try {
+      const extension = this.selectedTrackAudioFile.name.split('.').pop() || 'mp3';
+      const contentType = this.selectedTrackAudioFile.type || 'audio/mpeg';
+      const folder = 'tracks';
+      const presign = await firstValueFrom(this.contentService.getPresignedUrl(extension, contentType, folder));
+
+      const uploadResponse = await fetch(presign.uploadUrl, {
+        method: 'PUT',
+        body: this.selectedTrackAudioFile,
+        headers: {
+          'Content-Type': contentType,
+        },
+      });
+
+      if (!uploadResponse.ok) throw new Error('S3 upload failed');
+
+      await firstValueFrom(
+        this.contentService.completeUpload({
+          title: this.trackForm.title.trim(),
+          s3Key: presign.s3Key,
+          artistIds: this.selectedTrackArtistIds,
+          genreIds: this.selectedTrackGenreIds,
+          albumId: this.trackForm.albumId || undefined,
+          imageUrl: this.trackForm.imageUrl.trim() || undefined,
+          filename: this.selectedTrackAudioFile.name,
+          fileType: contentType,
+          fileSize: this.selectedTrackAudioFile.size,
+          fileCreatedAt: undefined,
+          fileLastModified: new Date(this.selectedTrackAudioFile.lastModified).toISOString(),
+        })
+      );
+
+      alert('Track created successfully!');
+      this.closeAndResetForm();
+      this.loadTracks();
+      this.cdr.detectChanges();
+    } catch (error) {
+      console.error('Track creation failed:', error);
+      alert('Failed to create track.');
+    } finally {
+      this.loading = false;
+      this.cdr.detectChanges();
+    }
+  }
+
   async onSubmitAlbum() {
     if (!this.albumForm.title.trim() || this.selectedAlbumArtistIds.length === 0) {
       return;
@@ -346,16 +544,11 @@ getArtistNames(artistIds: unknown) {
         finalImageUrl = presign.uploadUrl.split('?')[0];
       }
 
-      const genreIds = this.albumForm.genresRaw
-        .split(',')
-        .map((g) => g.trim())
-        .filter((g) => g !== '');
-
       await firstValueFrom(
         this.contentService.createAlbum({
           title: this.albumForm.title.trim(),
           artistIds: this.selectedAlbumArtistIds,
-          genreIds,
+          genreIds: this.selectedAlbumGenreIds,
           releaseDate: this.albumForm.releaseDate || undefined,
           imageUrl: finalImageUrl || undefined,
         })

@@ -195,9 +195,33 @@
         </div>
 
         <div>
-          <label class="block text-[10px] uppercase tracking-[0.2em] text-emerald-500 font-black mb-2">Genres</label>
-          <input [(ngModel)]="genresInput" type="text" placeholder="Rock, Pop, Techno"
-                 class="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition text-white">
+          <label class="block text-[10px] uppercase tracking-[0.2em] text-emerald-500 font-black mb-2">Genres (multiple)</label>
+          <div class="w-full bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm max-h-44 overflow-auto">
+            @for (genre of availableGenres; track genre) {
+              <label class="flex items-center gap-2 py-1 text-sm">
+                <input
+                  type="checkbox"
+                  [checked]="isEditGenreSelected(genre)"
+                  (change)="onEditGenreToggle(genre, $any($event.target).checked)"
+                />
+                <span>{{ genre }}</span>
+              </label>
+            } @empty {
+              <p class="text-xs text-zinc-500 italic">No genres available.</p>
+            }
+          </div>
+
+          <div class="flex gap-2 mt-3">
+            <input
+              [(ngModel)]="customGenreInput"
+              type="text"
+              placeholder="Add custom genre"
+              class="flex-1 bg-black border border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-500 transition text-white"
+            />
+            <button type="button" (click)="addCustomGenre()" class="px-4 py-3 rounded-xl border border-zinc-700 text-sm hover:border-emerald-500 transition">
+              Add
+            </button>
+          </div>
         </div>
       </div>
 
