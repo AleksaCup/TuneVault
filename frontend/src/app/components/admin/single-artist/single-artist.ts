@@ -1,4 +1,4 @@
-  import {ChangeDetectorRef, Component, OnInit} from '@angular/core';
+  import {ChangeDetectorRef, Component, HostListener, OnInit} from '@angular/core';
   import { Artist, AlbumCard, TrackCard } from '../../../models';
   import { CommonModule } from '@angular/common';
   import {ActivatedRoute, Router, RouterLink} from '@angular/router';
@@ -47,6 +47,8 @@
 
     subscribedGenres: Set<string> = new Set();
     subscribingGenreName: string | null = null;
+    openGenreActionFor: string | null = null;
+    private currentArtistId = '';
 
 
     constructor(private route: ActivatedRoute,    private cdr: ChangeDetectorRef, private router: Router, private artistService: ArtistService, private subscriptionService: SubscriptionService, private contentService: ContentService) {}
@@ -55,6 +57,7 @@
       this.route.paramMap.subscribe(params => {
         const id = params.get('id');
         if (id) {
+          this.currentArtistId = id;
           this.detectAdminRole();
           this.loadGenres();
           this.loadArtistData(id);
@@ -68,6 +71,9 @@
         next: (data: Artist) => {
           this.artist = data;
           console.log(this.artist.imageUrl)
+          if (!this.isAdmin) {
+            this.loadCurrentSubscriptions();
+          }
           this.cdr.detectChanges();
         },
         error: (err) => {
@@ -255,6 +261,12 @@
             ? raw.split(',').map((x: string) => x.trim())
             : [];
         this.isAdmin = groups.includes('Admin');
+        if (!this.isAdmin) {
+          this.loadCurrentSubscriptions();
+        } else {
+          this.isSubscribed = false;
+          this.subscribedGenres = new Set();
+        }
       });
     }
 
@@ -273,6 +285,7 @@
     }
 
     toggleGenreSubscribe(genre: string) {
+      if (this.isAdmin) return;
       this.subscribingGenreName = genre;
 
       this.subscriptionService.toggleSubscription(genre, 'GENRE').subscribe({
@@ -291,6 +304,26 @@
 
     isSubscribedTo(genre: string): boolean {
       return this.subscribedGenres.has(genre);
+    }
+
+    toggleGenreActionMenu(genre: string, event?: Event) {
+      event?.stopPropagation();
+      this.openGenreActionFor = this.openGenreActionFor === genre ? null : genre;
+      this.cdr.detectChanges();
+    }
+
+    closeGenreActionMenu(event?: Event) {
+      event?.stopPropagation();
+      this.openGenreActionFor = null;
+      this.cdr.detectChanges();
+    }
+
+    @HostListener('document:click')
+    onDocumentClick() {
+      if (this.openGenreActionFor) {
+        this.openGenreActionFor = null;
+        this.cdr.detectChanges();
+      }
     }
 
     onEditGenreToggle(genre: string, checked: boolean) {
@@ -344,5 +377,31 @@
       const merged = new Set<string>([...this.availableGenres, ...(this.editData.genres ?? [])]);
       this.availableGenres = Array.from(merged).sort((a, b) => a.localeCompare(b));
     }
-  }
 
+    private loadCurrentSubscriptions() {
+      this.subscriptionService.getUsersSubscriptions().subscribe({
+        next: (res: any) => {
+          const items = Array.isArray(res?.items) ? res.items : [];
+
+          const subscribedGenreIds = items
+            .filter((item: any) => String(item?.type ?? '').toUpperCase() === 'GENRE')
+            .map((item: any) => String(item?.contentId ?? '').trim())
+            .filter(Boolean);
+          this.subscribedGenres = new Set(subscribedGenreIds);
+
+          if (this.currentArtistId) {
+            this.isSubscribed = items.some((item: any) => {
+              const type = String(item?.type ?? '').toUpperCase();
+              const contentId = String(item?.contentId ?? '').trim();
+              return type === 'ARTIST' && contentId === this.currentArtistId;
+            });
+          }
+
+          this.cdr.detectChanges();
+        },
+        error: (err) => {
+          console.error('Failed to load subscriptions', err);
+        },
+      });
+    }
+  }

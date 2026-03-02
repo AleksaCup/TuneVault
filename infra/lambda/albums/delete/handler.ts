@@ -5,6 +5,7 @@ import {
   DynamoDBDocumentClient,
   GetCommand,
   QueryCommand,
+  ScanCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { deleteDiscoveryContent } from "../../shared/discoveryIndex";
@@ -18,8 +19,10 @@ const headers = {
 };
 
 function normalizeStringList(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.map((item) => String(item).trim()).filter(Boolean);
+  if (Array.isArray(value)) return value.map((item) => String(item).trim()).filter(Boolean);
+  if (value instanceof Set) return Array.from(value).map((item) => String(item).trim()).filter(Boolean);
+  if (typeof value === "string") return [value.trim()].filter(Boolean);
+  return [];
 }
 
 function parseGroups(raw: unknown): string[] {
@@ -61,15 +64,19 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
 
     const album = existing.Item as Record<string, unknown>;
 
-    await deleteDiscoveryContent(ddb, process.env.DISCOVERY_CONTENT_TABLE, {
-      contentType: "ALBUM",
-      contentId: String(album.albumId ?? albumId),
-      title: String(album.title ?? "Untitled"),
-      artistIds: normalizeStringList(album.artistIds),
-      genreIds: normalizeStringList(album.genreIds),
-      imageUrl: album.imageUrl ? String(album.imageUrl) : undefined,
-      createdAt: String(album.createdAt ?? new Date().toISOString()),
-    });
+    try {
+      await deleteDiscoveryContent(ddb, process.env.DISCOVERY_CONTENT_TABLE, {
+        contentType: "ALBUM",
+        contentId: String(album.albumId ?? albumId),
+        title: String(album.title ?? "Untitled"),
+        artistIds: normalizeStringList(album.artistIds),
+        genreIds: normalizeStringList(album.genreIds),
+        imageUrl: album.imageUrl ? String(album.imageUrl) : undefined,
+        createdAt: String(album.createdAt ?? new Date().toISOString()),
+      });
+    } catch (discoveryErr) {
+      console.warn("Discovery index cleanup failed for album delete", discoveryErr);
+    }
 
     await ddb.send(
       new DeleteCommand({
@@ -78,37 +85,75 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       })
     );
 
-    const trackRows = await ddb.send(
-      new QueryCommand({
-        TableName: process.env.TRACKS_TABLE!,
-        IndexName: process.env.ALBUM_CREATED_AT_INDEX || "AlbumCreatedAtIndex",
-        KeyConditionExpression: "albumId = :albumId",
-        ExpressionAttributeValues: { ":albumId": albumId },
-        ProjectionExpression: "trackId",
-      })
-    );
+    const tableName = process.env.TRACKS_TABLE!;
+    const indexName = process.env.ALBUM_CREATED_AT_INDEX || "AlbumCreatedAtIndex";
 
-    const items = (trackRows.Items ?? []) as Array<{ trackId?: string }>;
-    const updatedAt = new Date().toISOString();
+    let items: Array<{ trackId?: string }> = [];
+    let detachWarning: string | undefined;
 
-    for (const item of items) {
-      const trackId = item.trackId;
-      if (!trackId) continue;
+    try {
+      try {
+        const trackRows = await ddb.send(
+          new QueryCommand({
+            TableName: tableName,
+            IndexName: indexName,
+            KeyConditionExpression: "albumId = :albumId",
+            ExpressionAttributeValues: { ":albumId": albumId },
+            ProjectionExpression: "trackId",
+          })
+        );
+        items = (trackRows.Items ?? []) as Array<{ trackId?: string }>;
+      } catch (queryErr: any) {
+        const message = String(queryErr?.message ?? "");
+        const canFallback =
+          queryErr?.name === "ValidationException" ||
+          message.includes("does not have the specified index") ||
+          message.includes("Cannot do operations on a non-existent index");
 
-      await ddb.send(
-        new UpdateCommand({
-          TableName: process.env.TRACKS_TABLE!,
-          Key: { trackId },
-          UpdateExpression: "SET #updatedAt = :updatedAt REMOVE #albumId",
-          ExpressionAttributeNames: {
-            "#updatedAt": "updatedAt",
-            "#albumId": "albumId",
-          },
-          ExpressionAttributeValues: {
-            ":updatedAt": updatedAt,
-          },
-        })
-      );
+        if (!canFallback) {
+          throw queryErr;
+        }
+
+        console.warn("AlbumCreatedAtIndex unavailable during album delete, falling back to Scan", {
+          indexName,
+          message,
+        });
+
+        const scanRes = await ddb.send(
+          new ScanCommand({
+            TableName: tableName,
+            FilterExpression: "albumId = :albumId",
+            ExpressionAttributeValues: { ":albumId": albumId },
+            ProjectionExpression: "trackId",
+          })
+        );
+
+        items = (scanRes.Items ?? []) as Array<{ trackId?: string }>;
+      }
+
+      const updatedAt = new Date().toISOString();
+      for (const item of items) {
+        const trackId = item.trackId;
+        if (!trackId) continue;
+
+        await ddb.send(
+          new UpdateCommand({
+            TableName: process.env.TRACKS_TABLE!,
+            Key: { trackId },
+            UpdateExpression: "SET #updatedAt = :updatedAt REMOVE #albumId",
+            ExpressionAttributeNames: {
+              "#updatedAt": "updatedAt",
+              "#albumId": "albumId",
+            },
+            ExpressionAttributeValues: {
+              ":updatedAt": updatedAt,
+            },
+          })
+        );
+      }
+    } catch (detachErr: any) {
+      detachWarning = String(detachErr?.message ?? "Failed to detach album from tracks");
+      console.warn("Album deleted, but detaching tracks failed", detachErr);
     }
 
     return {
@@ -117,6 +162,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       body: JSON.stringify({
         success: true,
         detachedTracks: items.length,
+        warning: detachWarning,
       }),
     };
   } catch (err) {

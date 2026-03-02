@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -8,6 +8,7 @@ import {
   DiscoverAlbumDTO,
   DiscoverArtistDTO,
 } from '../../services/content.service';
+import { ArtistService } from '../../services/artists.service';
 
 type DiscoverState = {
   selectedGenre: string;
@@ -41,7 +42,9 @@ export class Discover implements OnInit {
 
   constructor(
     private contentService: ContentService,
-    private router: Router
+    private artistService: ArtistService,
+    private router: Router,
+    private cdr: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
@@ -55,10 +58,12 @@ export class Discover implements OnInit {
       next: (res) => {
         this.genres = res.genres ?? [];
         this.loadingGenres = false;
+        this.cdr.detectChanges();
       },
       error: (err) => {
         console.error('Failed to load genres', err);
         this.loadingGenres = false;
+        this.cdr.detectChanges();
       },
     });
   }
@@ -87,11 +92,14 @@ export class Discover implements OnInit {
         this.albumsByGenre = albumsRes?.albums ?? [];
         this.loadingResults = false;
         this.saveState();
+        this.enrichArtistImages();
+        this.cdr.detectChanges();
       },
       error: (err) => {
         console.error('Failed to load discover results', err);
         this.loadError = 'Could not load artists/albums for selected genre.';
         this.loadingResults = false;
+        this.cdr.detectChanges();
       },
     });
   }
@@ -140,6 +148,10 @@ export class Discover implements OnInit {
       this.appliedGenre = state.appliedGenre ?? '';
       this.artists = Array.isArray(state.artists) ? state.artists : [];
       this.albumsByGenre = Array.isArray(state.albumsByGenre) ? state.albumsByGenre : [];
+      if (this.artists.length > 0) {
+        this.enrichArtistImages();
+      }
+      this.cdr.detectChanges();
     } catch {
       this.clearState();
     }
@@ -150,5 +162,35 @@ export class Discover implements OnInit {
     this.appliedGenre = '';
     this.artists = [];
     this.albumsByGenre = [];
+    this.cdr.detectChanges();
+  }
+
+  private enrichArtistImages(): void {
+    if (!Array.isArray(this.artists) || this.artists.length === 0) {
+      return;
+    }
+
+    this.artistService.getArtists().subscribe({
+      next: (res) => {
+        const rows = Array.isArray(res?.items) ? res.items : [];
+        const imageByArtistId = rows.reduce((acc, artist) => {
+          const artistId = String(artist?.artistId ?? '').trim();
+          if (!artistId) return acc;
+          const imageUrl = artist?.imageUrl ? String(artist.imageUrl) : undefined;
+          acc[artistId] = imageUrl;
+          return acc;
+        }, {} as Record<string, string | undefined>);
+
+        this.artists = this.artists.map((artist) => ({
+          ...artist,
+          imageUrl: artist.imageUrl || imageByArtistId[artist.artistId],
+        }));
+        this.saveState();
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        console.error('Failed to enrich discover artist images', err);
+      },
+    });
   }
 }

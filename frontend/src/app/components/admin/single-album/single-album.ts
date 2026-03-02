@@ -1,10 +1,11 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Album, Track } from '../../../models';
 import { ContentService, TrackDto } from '../../../services/content.service';
 import { ArtistService } from '../../../services/artists.service';
+import { SubscriptionService } from '../../../services/subscriptions.service';
 import { firstValueFrom } from 'rxjs';
 
 type ArtistOption = {
@@ -42,6 +43,9 @@ export class SingleAlbum implements OnInit {
   selectedFile: File | null = null;
   imagePreview: string | null = null;
   customGenreInput = '';
+  subscribedGenres: Set<string> = new Set();
+  subscribingGenreName: string | null = null;
+  openGenreActionFor: string | null = null;
 
   editForm = {
     title: '',
@@ -57,6 +61,7 @@ export class SingleAlbum implements OnInit {
     private cdr: ChangeDetectorRef,
     private contentService: ContentService,
     private artistService: ArtistService,
+    private subscriptionService: SubscriptionService,
   ) {}
 
   ngOnInit() {
@@ -94,25 +99,43 @@ export class SingleAlbum implements OnInit {
         this.seedEditForm();
         this.mergeGenresFromAlbum();
 
-        this.contentService.getTracksByAlbum(id).subscribe({
-          next: (tracks) => {
-            this.albumTracks = tracks.map((track) => this.mapTrackDto(track));
-            this.loading = false;
-            this.cdr.detectChanges();
-          },
-          error: (err) => {
-            console.error('Failed to load album tracks', err);
-            this.albumTracks = [];
-            this.loading = false;
-            this.cdr.detectChanges();
-          },
-        });
+        this.loadAlbumTracks(id);
       },
       error: (err) => {
         console.error('Failed to load album', err);
         alert('Album not found.');
         this.loading = false;
         this.router.navigate(['/admin-home-dashboard']);
+      },
+    });
+  }
+
+  private loadAlbumTracks(albumId: string) {
+    this.contentService.getTracksByAlbum(albumId).subscribe({
+      next: (tracks) => {
+        this.albumTracks = tracks.map((track) => this.mapTrackDto(track));
+        this.loading = false;
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        console.error('Failed to load album tracks from /tracks/albums, trying fallback /content/tracks', err);
+
+        this.contentService.getTracks().subscribe({
+          next: (res) => {
+            const allTracks = Array.isArray(res?.items) ? res.items : [];
+            this.albumTracks = allTracks
+              .filter((track) => String(track.albumId ?? '') === albumId)
+              .map((track) => this.mapTrackDto(track));
+            this.loading = false;
+            this.cdr.detectChanges();
+          },
+          error: (fallbackErr) => {
+            console.error('Failed fallback track load from /content/tracks', fallbackErr);
+            this.albumTracks = [];
+            this.loading = false;
+            this.cdr.detectChanges();
+          },
+        });
       },
     });
   }
@@ -292,6 +315,52 @@ export class SingleAlbum implements OnInit {
     return artistIds.map((id) => this.artistNameById[id] ?? id).join(', ');
   }
 
+  toggleGenreSubscribe(genre: string) {
+    if (this.isAdmin) return;
+    this.subscribingGenreName = genre;
+
+    this.subscriptionService.toggleSubscription(genre, 'GENRE').subscribe({
+      next: (res: any) => {
+        if (res.subscribed) {
+          this.subscribedGenres.add(genre);
+        } else {
+          this.subscribedGenres.delete(genre);
+        }
+        this.subscribingGenreName = null;
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        console.error('Genre subscribe toggle failed', err);
+        this.subscribingGenreName = null;
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  isSubscribedTo(genre: string): boolean {
+    return this.subscribedGenres.has(genre);
+  }
+
+  toggleGenreActionMenu(genre: string, event?: Event) {
+    event?.stopPropagation();
+    this.openGenreActionFor = this.openGenreActionFor === genre ? null : genre;
+    this.cdr.detectChanges();
+  }
+
+  closeGenreActionMenu(event?: Event) {
+    event?.stopPropagation();
+    this.openGenreActionFor = null;
+    this.cdr.detectChanges();
+  }
+
+  @HostListener('document:click')
+  onDocumentClick() {
+    if (this.openGenreActionFor) {
+      this.openGenreActionFor = null;
+      this.cdr.detectChanges();
+    }
+  }
+
   private seedEditForm() {
     this.editForm = {
       title: this.album.title,
@@ -357,6 +426,29 @@ export class SingleAlbum implements OnInit {
           ? raw.split(',').map((x: string) => x.trim())
           : [];
       this.isAdmin = groups.includes('Admin');
+      if (!this.isAdmin) {
+        this.loadCurrentSubscriptions();
+      } else {
+        this.subscribedGenres = new Set();
+      }
+      this.cdr.detectChanges();
+    });
+  }
+
+  private loadCurrentSubscriptions() {
+    this.subscriptionService.getUsersSubscriptions().subscribe({
+      next: (res: any) => {
+        const items = Array.isArray(res?.items) ? res.items : [];
+        const subscribedGenreIds = items
+          .filter((item: any) => String(item?.type ?? '').toUpperCase() === 'GENRE')
+          .map((item: any) => String(item?.contentId ?? '').trim())
+          .filter(Boolean);
+        this.subscribedGenres = new Set(subscribedGenreIds);
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        console.error('Failed to load subscriptions', err);
+      },
     });
   }
 }

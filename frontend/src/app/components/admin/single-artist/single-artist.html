@@ -29,8 +29,7 @@
                 <span>Processing...</span>
               } @else {
                 @if (isSubscribed) {
-                  <span class="group-hover:hidden">✓ Subscribed</span>
-                  <span class="hidden group-hover:inline">Unsubscribe?</span>
+                  <span>Unsubscribe</span>
                 } @else {
                   <span>Subscribe to Artist</span>
                 }
@@ -54,31 +53,47 @@
 
       <div class="flex flex-wrap justify-center gap-4 mt-8">
         @for (genre of artist?.genres; track genre) {
-          <div class="relative group">
+          <div class="relative" (click)="$event.stopPropagation()">
 
-      <span class="px-4 py-2 bg-zinc-900 rounded-full text-[11px] uppercase tracking-[0.2em] text-emerald-500 border border-emerald-500/10 cursor-pointer transition-all group-hover:border-emerald-500/40 group-hover:bg-zinc-800">
-        {{genre}}
-      </span>
+            <button
+              type="button"
+              (click)="toggleGenreActionMenu(genre, $event)"
+              class="px-4 py-2 bg-zinc-900 rounded-full text-[11px] uppercase tracking-[0.2em] text-emerald-500 border border-emerald-500/10 cursor-pointer transition-all hover:border-emerald-500/40 hover:bg-zinc-800"
+            >
+              {{genre}}
+            </button>
 
-            <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 pointer-events-none group-hover:pointer-events-auto transition-all duration-200 z-50">
-              <div class="bg-zinc-900 border border-zinc-800 p-3 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.5)] flex flex-col items-center gap-2 min-w-[140px]">
-                <p class="text-[9px] text-zinc-500 uppercase tracking-widest font-black">Genre Action</p>
+            @if (!isAdmin) {
+              @if (openGenreActionFor === genre) {
+                <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 z-50">
+                <div class="bg-zinc-900 border border-zinc-800 p-3 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.5)] flex flex-col items-center gap-2 min-w-[140px]">
+                  <p class="text-[9px] text-zinc-500 uppercase tracking-widest font-black">Genre Action</p>
 
-                <button
-                  (click)="toggleGenreSubscribe(genre)"
-                  [disabled]="subscribingGenreName"
-                  class="w-full py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2"
-                  [ngClass]="isSubscribedTo(genre) ? 'bg-zinc-800 text-red-500 border border-red-500/20 hover:bg-red-500/10' : 'btn-emerald text-black'"
-                >
-                  @if (subscribingGenreName) {
-                    <span class="animate-spin text-xs">⏳</span>
-                  } @else {
-                    {{ isSubscribedTo(genre) ? 'Unfollow' : 'Follow' }}
-                  }
-                </button>
-              </div>
-              <div class="w-3 h-3 bg-zinc-900 border-r border-b border-zinc-800 rotate-45 mx-auto -mt-1.5 shadow-xl"></div>
-            </div>
+                  <button
+                    (click)="toggleGenreSubscribe(genre)"
+                    [disabled]="subscribingGenreName === genre"
+                    class="w-full py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2"
+                    [ngClass]="isSubscribedTo(genre) ? 'bg-zinc-800 text-red-500 border border-red-500/20 hover:bg-red-500/10' : 'btn-emerald text-black'"
+                  >
+                    @if (subscribingGenreName === genre) {
+                      <span class="animate-spin text-xs">⏳</span>
+                    } @else {
+                      {{ isSubscribedTo(genre) ? 'Unsubscribe' : 'Subscribe' }}
+                    }
+                  </button>
+
+                  <button
+                    type="button"
+                    (click)="closeGenreActionMenu($event)"
+                    class="w-full py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider border border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+                  >
+                    Close
+                  </button>
+                </div>
+                <div class="w-3 h-3 bg-zinc-900 border-r border-b border-zinc-800 rotate-45 mx-auto -mt-1.5 shadow-xl"></div>
+                </div>
+              }
+            }
 
           </div>
         }

@@ -65,7 +65,11 @@
           @for (artist of artists; track artist.artistId) {
             <div class="card-bg p-6 rounded-[2rem] text-center border border-zinc-900 transition-all duration-300 hover:border-zinc-700 hover:bg-zinc-800/20 group">
               <div class="w-20 h-20 bg-zinc-900 rounded-full mx-auto mb-5 flex items-center justify-center overflow-hidden shadow-inner">
-                <span class="text-3xl">👤</span>
+                @if (artist.imageUrl) {
+                  <img [src]="artist.imageUrl" class="w-full h-full object-cover" alt="Artist image" />
+                } @else {
+                  <span class="text-3xl">👤</span>
+                }
               </div>
 
               <h3 class="font-bold text-sm mb-5 truncate">{{ artist.name }}</h3>

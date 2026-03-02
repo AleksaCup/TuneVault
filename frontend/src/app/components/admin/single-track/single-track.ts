@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, NgZone, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -7,6 +7,7 @@ import { Track } from '../../../models';
 import { ContentService } from '../../../services/content.service';
 import { ArtistService } from '../../../services/artists.service';
 import { OfflineAudioService, OfflineTrackRecord } from '../../../services/offline-audio.service';
+import { SubscriptionService } from '../../../services/subscriptions.service';
 
 type ArtistOption = {
   artistId: string;
@@ -66,6 +67,9 @@ export class SingleTrack implements OnInit, OnDestroy {
   lyricsText = '';
   lyricsAttempts = 0;
   lyricsLastError = '';
+  subscribedGenres: Set<string> = new Set();
+  subscribingGenreName: string | null = null;
+  openGenreActionFor: string | null = null;
 
   ratingSummary = {
     dislikeCount: 0,
@@ -94,6 +98,7 @@ export class SingleTrack implements OnInit, OnDestroy {
     private contentService: ContentService,
     private artistService: ArtistService,
     private offlineAudio: OfflineAudioService,
+    private subscriptionService: SubscriptionService,
     private cdr: ChangeDetectorRef,
     private ngZone: NgZone,
     private router: Router,
@@ -550,6 +555,54 @@ export class SingleTrack implements OnInit, OnDestroy {
     return this.editForm.selectedGenreIds.includes(genre);
   }
 
+  toggleGenreSubscribe(genre: string) {
+    if (this.isAdmin) return;
+    this.subscribingGenreName = genre;
+
+    this.subscriptionService.toggleSubscription(genre, 'GENRE').subscribe({
+      next: (res: any) => {
+        this.runInUi(() => {
+          if (res.subscribed) {
+            this.subscribedGenres.add(genre);
+          } else {
+            this.subscribedGenres.delete(genre);
+          }
+          this.subscribingGenreName = null;
+        });
+      },
+      error: (err) => {
+        this.runInUi(() => {
+          console.error('Genre subscribe toggle failed', err);
+          this.subscribingGenreName = null;
+        });
+      },
+    });
+  }
+
+  isSubscribedTo(genre: string): boolean {
+    return this.subscribedGenres.has(genre);
+  }
+
+  toggleGenreActionMenu(genre: string, event?: Event) {
+    event?.stopPropagation();
+    this.openGenreActionFor = this.openGenreActionFor === genre ? null : genre;
+    this.scheduleViewRefresh();
+  }
+
+  closeGenreActionMenu(event?: Event) {
+    event?.stopPropagation();
+    this.openGenreActionFor = null;
+    this.scheduleViewRefresh();
+  }
+
+  @HostListener('document:click')
+  onDocumentClick() {
+    if (this.openGenreActionFor) {
+      this.openGenreActionFor = null;
+      this.scheduleViewRefresh();
+    }
+  }
+
   addCustomGenre() {
     const genre = this.customGenreInput.trim();
     if (!genre) return;
@@ -666,7 +719,30 @@ export class SingleTrack implements OnInit, OnDestroy {
             ? raw.split(',').map((x: string) => x.trim())
             : [];
         this.isAdmin = groups.includes('Admin');
+        if (!this.isAdmin) {
+          this.loadCurrentSubscriptions();
+        } else {
+          this.subscribedGenres = new Set();
+        }
       });
+    });
+  }
+
+  private loadCurrentSubscriptions() {
+    this.subscriptionService.getUsersSubscriptions().subscribe({
+      next: (res: any) => {
+        this.runInUi(() => {
+          const items = Array.isArray(res?.items) ? res.items : [];
+          const subscribedGenreIds = items
+            .filter((item: any) => String(item?.type ?? '').toUpperCase() === 'GENRE')
+            .map((item: any) => String(item?.contentId ?? '').trim())
+            .filter(Boolean);
+          this.subscribedGenres = new Set(subscribedGenreIds);
+        });
+      },
+      error: (err) => {
+        console.error('Failed to load subscriptions', err);
+      },
     });
   }
 

@@ -792,6 +792,7 @@ export class InfraStack extends cdk.Stack {
       handler: "handler",
       environment: {
         GENRES_TABLE: genresTable.tableName,
+        ARTISTS_TABLE: artistsTable.tableName,
       },
     });
 
@@ -883,6 +884,7 @@ export class InfraStack extends cdk.Stack {
     genresTable.grantReadData(discoverGenresLambda);
     genresTable.grantReadData(discoverArtistsByGenreLambda);
     genresTable.grantReadData(feedLambda);
+    artistsTable.grantReadData(discoverArtistsByGenreLambda);
 
     artistsTable.grantReadData(getArtistsLambda);
 
@@ -1222,10 +1224,21 @@ export class InfraStack extends cdk.Stack {
       environment: {
         ARTISTS_TABLE: artistsTable.tableName,
         GENRES_TABLE: genresTable.tableName,
+        ALBUMS_TABLE: albumsTable.tableName,
+        TRACKS_TABLE: tracksTable.tableName,
+        CONTENT_TABLE: contentTable.tableName,
+        SUBSCRIPTIONS_TABLE: subscriptionsTable.tableName,
+        SUBSCRIPTIONS_CONTENT_INDEX: "ContentIndex",
+        DISCOVERY_CONTENT_TABLE: discoveryContentTable.tableName,
       },
     });
     artistsTable.grantReadWriteData(deleteArtistLambda);
     genresTable.grantReadWriteData(deleteArtistLambda);
+    albumsTable.grantReadWriteData(deleteArtistLambda);
+    tracksTable.grantReadWriteData(deleteArtistLambda);
+    contentTable.grantReadWriteData(deleteArtistLambda);
+    subscriptionsTable.grantReadWriteData(deleteArtistLambda);
+    discoveryContentTable.grantReadWriteData(deleteArtistLambda);
     artistIdResource.addMethod("DELETE", new apigw.LambdaIntegration(deleteArtistLambda), {
       authorizer: cognitoAuthorizer,
       authorizationType: apigw.AuthorizationType.COGNITO,

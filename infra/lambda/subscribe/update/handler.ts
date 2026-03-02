@@ -14,18 +14,40 @@ const headers = {
 
 export const handler: Handler = async (event: any) => {
     try{
-        const userId = event.requestContext.authorizer?.claims?.sub;
+        const claims =
+          event.requestContext?.authorizer?.claims ??
+          event.requestContext?.authorizer?.jwt?.claims ??
+          {};
+        const userId = claims?.sub;
         if (!userId) {
             return { statusCode: 401, body: JSON.stringify({ message: "Unauthorized" }) };
         }
 
         const body = JSON.parse(event.body || '{}');
         const { contentId, type } = body;
+        const normalizedType = String(type ?? "").trim().toUpperCase();
 
-        if (!contentId || !type) {
+        if (!contentId || !normalizedType) {
             return { statusCode: 400, body: JSON.stringify({ message: "Missing contentId or type" }) };
         }
-        const subscriptionId = `${type.toUpperCase()}#${contentId}`;
+
+        const rawGroups = claims?.["cognito:groups"];
+        const groups = Array.isArray(rawGroups)
+          ? rawGroups.map((x: unknown) => String(x).trim()).filter(Boolean)
+          : typeof rawGroups === "string"
+            ? rawGroups.replace(/[\[\]]/g, "").split(",").map((x: string) => x.trim()).filter(Boolean)
+            : [];
+        const isAdmin = groups.includes("Admin");
+
+        if (isAdmin && normalizedType === "GENRE") {
+          return {
+            statusCode: 403,
+            headers,
+            body: JSON.stringify({ message: "Admins cannot subscribe to genres" }),
+          };
+        }
+
+        const subscriptionId = `${normalizedType}#${contentId}`;
 
         const existing: GetCommandOutput = await ddb.send(new GetCommand({
             TableName: process.env.SUBSCRIPTIONS_TABLE!,
@@ -49,7 +71,7 @@ export const handler: Handler = async (event: any) => {
             userId: userId,
             subscriptionId: subscriptionId,
             contentId: contentId,
-            type: type,
+            type: normalizedType,
             createdAt: new Date().toISOString()
         };
 

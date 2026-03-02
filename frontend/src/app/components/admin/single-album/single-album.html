@@ -35,9 +35,47 @@
 
             <div class="flex flex-wrap gap-2 pt-4 border-t border-zinc-800">
               @for (genre of album.genreIds; track genre) {
-                <span class="text-[10px] uppercase tracking-widest bg-zinc-900 text-zinc-400 px-3 py-1 rounded-full border border-zinc-800">
-                  {{genre}}
-                </span>
+                <div class="relative" (click)="$event.stopPropagation()">
+                  <button
+                    type="button"
+                    (click)="toggleGenreActionMenu(genre, $event)"
+                    class="text-[10px] uppercase tracking-widest bg-zinc-900 text-zinc-400 px-3 py-1 rounded-full border border-zinc-800 cursor-pointer transition-all hover:border-emerald-500/40 hover:text-emerald-400"
+                  >
+                    {{genre}}
+                  </button>
+
+                  @if (!isAdmin) {
+                    @if (openGenreActionFor === genre) {
+                      <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 z-50">
+                      <div class="bg-zinc-900 border border-zinc-800 p-3 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.5)] flex flex-col items-center gap-2 min-w-[140px]">
+                        <p class="text-[9px] text-zinc-500 uppercase tracking-widest font-black">Genre Action</p>
+
+                        <button
+                          (click)="toggleGenreSubscribe(genre)"
+                          [disabled]="subscribingGenreName === genre"
+                          class="w-full py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2"
+                          [ngClass]="isSubscribedTo(genre) ? 'bg-zinc-800 text-red-500 border border-red-500/20 hover:bg-red-500/10' : 'btn-emerald text-black'"
+                        >
+                          @if (subscribingGenreName === genre) {
+                            <span class="animate-spin text-xs">⏳</span>
+                          } @else {
+                            {{ isSubscribedTo(genre) ? 'Unsubscribe' : 'Subscribe' }}
+                          }
+                        </button>
+
+                        <button
+                          type="button"
+                          (click)="closeGenreActionMenu($event)"
+                          class="w-full py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider border border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+                        >
+                          Close
+                        </button>
+                      </div>
+                      <div class="w-3 h-3 bg-zinc-900 border-r border-b border-zinc-800 rotate-45 mx-auto -mt-1.5 shadow-xl"></div>
+                      </div>
+                    }
+                  }
+                </div>
               } @empty {
                 <span class="text-xs text-zinc-500">No genres assigned.</span>
               }

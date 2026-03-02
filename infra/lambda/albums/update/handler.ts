@@ -12,8 +12,10 @@ const headers = {
 };
 
 function normalizeStringList(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.map((item) => String(item).trim()).filter(Boolean);
+  if (Array.isArray(value)) return value.map((item) => String(item).trim()).filter(Boolean);
+  if (value instanceof Set) return Array.from(value).map((item) => String(item).trim()).filter(Boolean);
+  if (typeof value === "string") return [value.trim()].filter(Boolean);
+  return [];
 }
 
 function parseGroups(raw: unknown): string[] {
@@ -134,25 +136,29 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     );
     const newAlbum = (refreshed.Item ?? oldAlbum) as Record<string, unknown>;
 
-    await deleteDiscoveryContent(ddb, process.env.DISCOVERY_CONTENT_TABLE, {
-      contentType: "ALBUM",
-      contentId: String(oldAlbum.albumId ?? albumId),
-      title: String(oldAlbum.title ?? "Untitled"),
-      artistIds: normalizeStringList(oldAlbum.artistIds),
-      genreIds: normalizeStringList(oldAlbum.genreIds),
-      imageUrl: oldAlbum.imageUrl ? String(oldAlbum.imageUrl) : undefined,
-      createdAt: oldCreatedAt,
-    });
+    try {
+      await deleteDiscoveryContent(ddb, process.env.DISCOVERY_CONTENT_TABLE, {
+        contentType: "ALBUM",
+        contentId: String(oldAlbum.albumId ?? albumId),
+        title: String(oldAlbum.title ?? "Untitled"),
+        artistIds: normalizeStringList(oldAlbum.artistIds),
+        genreIds: normalizeStringList(oldAlbum.genreIds),
+        imageUrl: oldAlbum.imageUrl ? String(oldAlbum.imageUrl) : undefined,
+        createdAt: oldCreatedAt,
+      });
 
-    await upsertDiscoveryContent(ddb, process.env.DISCOVERY_CONTENT_TABLE, {
-      contentType: "ALBUM",
-      contentId: String(newAlbum.albumId ?? albumId),
-      title: String(newAlbum.title ?? "Untitled"),
-      artistIds: normalizeStringList(newAlbum.artistIds),
-      genreIds: normalizeStringList(newAlbum.genreIds),
-      imageUrl: newAlbum.imageUrl ? String(newAlbum.imageUrl) : undefined,
-      createdAt: String(newAlbum.createdAt ?? oldCreatedAt),
-    });
+      await upsertDiscoveryContent(ddb, process.env.DISCOVERY_CONTENT_TABLE, {
+        contentType: "ALBUM",
+        contentId: String(newAlbum.albumId ?? albumId),
+        title: String(newAlbum.title ?? "Untitled"),
+        artistIds: normalizeStringList(newAlbum.artistIds),
+        genreIds: normalizeStringList(newAlbum.genreIds),
+        imageUrl: newAlbum.imageUrl ? String(newAlbum.imageUrl) : undefined,
+        createdAt: String(newAlbum.createdAt ?? oldCreatedAt),
+      });
+    } catch (discoveryErr) {
+      console.warn("Album updated but discovery index sync failed", discoveryErr);
+    }
 
     return { statusCode: 200, headers, body: JSON.stringify({ success: true }) };
   } catch (err) {

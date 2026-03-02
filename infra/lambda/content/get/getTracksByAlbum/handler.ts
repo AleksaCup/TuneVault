@@ -1,6 +1,6 @@
 import { APIGatewayProxyHandlerV2 } from "aws-lambda";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, QueryCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -24,17 +24,50 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       return { statusCode: 400, headers, body: JSON.stringify({ message: "Missing albumId parameter" }) };
     }
 
-    const res = await ddb.send(
-      new QueryCommand({
-        TableName: process.env.TRACKS_TABLE!,
-        IndexName: process.env.ALBUM_CREATED_AT_INDEX || "AlbumCreatedAtIndex",
-        KeyConditionExpression: "albumId = :albumId",
-        ExpressionAttributeValues: { ":albumId": albumId },
-        ScanIndexForward: false,
-      })
-    );
+    let itemsFromDb: Record<string, unknown>[] = [];
+    const tableName = process.env.TRACKS_TABLE!;
+    const indexName = process.env.ALBUM_CREATED_AT_INDEX || "AlbumCreatedAtIndex";
 
-    const items = (res.Items ?? []).map((t: Record<string, unknown>) => ({
+    try {
+      const queryRes = await ddb.send(
+        new QueryCommand({
+          TableName: tableName,
+          IndexName: indexName,
+          KeyConditionExpression: "albumId = :albumId",
+          ExpressionAttributeValues: { ":albumId": albumId },
+          ScanIndexForward: false,
+        })
+      );
+      itemsFromDb = (queryRes.Items ?? []) as Record<string, unknown>[];
+    } catch (queryErr: any) {
+      const message = String(queryErr?.message ?? "");
+      const canFallback =
+        queryErr?.name === "ValidationException" ||
+        message.includes("does not have the specified index") ||
+        message.includes("Cannot do operations on a non-existent index");
+
+      if (!canFallback) {
+        throw queryErr;
+      }
+
+      console.warn("AlbumCreatedAtIndex unavailable, falling back to Scan filter by albumId", {
+        indexName,
+        message,
+      });
+
+      const scanRes = await ddb.send(
+        new ScanCommand({
+          TableName: tableName,
+          FilterExpression: "albumId = :albumId",
+          ExpressionAttributeValues: { ":albumId": albumId },
+        })
+      );
+
+      itemsFromDb = ((scanRes.Items ?? []) as Record<string, unknown>[])
+        .sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
+    }
+
+    const items = itemsFromDb.map((t: Record<string, unknown>) => ({
       trackId: String(t.trackId ?? ""),
       contentId: String(t.contentId ?? ""),
       title: String(t.title ?? "Untitled"),
@@ -46,8 +79,11 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     }));
 
     return { statusCode: 200, headers, body: JSON.stringify(items) };
-  } catch (err) {
-    console.error(err);
+  } catch (err: any) {
+    console.error("getTracksByAlbum failed", {
+      name: err?.name,
+      message: err?.message,
+    });
     return { statusCode: 500, headers, body: JSON.stringify({ message: "Failed to fetch tracks for album" }) };
   }
 };

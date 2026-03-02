@@ -34,6 +34,7 @@ export type ArtistDto = {
 export type DiscoverArtistDTO = {
   artistId: string;
   name: string;
+  imageUrl?: string;
 };
 
 export type DiscoverTrackDTO = {
