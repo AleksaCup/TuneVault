@@ -5,6 +5,9 @@ import * as nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import * as apigw from "aws-cdk-lib/aws-apigateway";
 import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as s3 from "aws-cdk-lib/aws-s3";
+import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
+import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
+import * as s3deploy from "aws-cdk-lib/aws-s3-deployment";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as sns from "aws-cdk-lib/aws-sns";
@@ -35,10 +38,53 @@ export class InfraStack extends cdk.Stack {
       return fallback;
     };
 
-    const frontendOrigins = parseStringArray(
+    const configuredFrontendOrigins = parseStringArray(
       this.node.tryGetContext("frontendOrigins") ?? process.env.FRONTEND_ORIGINS,
       ["http://localhost:4200"]
     );
+    const frontendBuildPath =
+      (this.node.tryGetContext("frontendBuildPath") as string | undefined) ??
+      path.join(__dirname, "../../frontend/dist/frontend/browser");
+
+    const frontendBucket = new s3.Bucket(this, "TuneVaultFrontendBucket", {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      enforceSSL: true,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
+    });
+
+    const frontendDistribution = new cloudfront.Distribution(this, "TuneVaultFrontendDistribution", {
+      defaultRootObject: "index.html",
+      defaultBehavior: {
+        origin: new origins.S3Origin(frontendBucket),
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+      },
+      errorResponses: [
+        {
+          httpStatus: 403,
+          responseHttpStatus: 200,
+          responsePagePath: "/index.html",
+          ttl: cdk.Duration.minutes(0),
+        },
+        {
+          httpStatus: 404,
+          responseHttpStatus: 200,
+          responsePagePath: "/index.html",
+          ttl: cdk.Duration.minutes(0),
+        },
+      ],
+    });
+
+    new s3deploy.BucketDeployment(this, "TuneVaultFrontendDeployment", {
+      destinationBucket: frontendBucket,
+      distribution: frontendDistribution,
+      distributionPaths: ["/*"],
+      sources: [s3deploy.Source.asset(frontendBuildPath)],
+    });
+
+    const deployedFrontendOrigin = `https://${frontendDistribution.distributionDomainName}`;
+    const frontendOrigins = Array.from(new Set([...configuredFrontendOrigins, deployedFrontendOrigin]));
     const primaryFrontendOrigin =
       frontendOrigins.find((origin) => origin !== "http://localhost:4200") ??
       frontendOrigins[0];
@@ -1250,5 +1296,15 @@ export class InfraStack extends cdk.Stack {
         node.addEnvironment("CORS_ALLOW_ORIGIN", primaryFrontendOrigin);
       }
     }
+
+    new cdk.CfnOutput(this, "FrontendBucketName", {
+      value: frontendBucket.bucketName,
+      description: "S3 bucket hosting Angular static assets",
+    });
+
+    new cdk.CfnOutput(this, "FrontendUrl", {
+      value: `https://${frontendDistribution.distributionDomainName}`,
+      description: "CloudFront URL for frontend application",
+    });
   }
 }

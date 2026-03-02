@@ -20,6 +20,8 @@
     "frontendOrigins": [
       "http://localhost:4200"
     ],
+    "notificationFromEmail": "cupaleksa03@gmail.com",
+    "frontendBuildPath": "../frontend/dist/frontend/browser",
     "@aws-cdk/aws-signer:signingProfileNamePassedToCfn": true,
     "@aws-cdk/aws-ecs-patterns:secGroupsDisablesImplicitOpenListener": true,
     "@aws-cdk/aws-lambda:recognizeLayerVersion": true,

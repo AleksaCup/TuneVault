@@ -157,15 +157,15 @@ export const handler: SQSHandler = async (event) => {
     const artistsText = message.artistIds.length ? message.artistIds.join(", ") : "unknown";
     const genresText = message.genreIds.length ? message.genreIds.join(", ") : "unknown";
 
-    const subject = `Novi sadržaj: ${message.title}`;
+    const subject = `New content: ${message.title}`;
     const text = [
-      "Objavljen je novi sadržaj na TuneVault-u.",
-      `Naslov: ${message.title}`,
+      "A new content has been published on TuneVault.",
+      `Title: ${message.title}`,
       `Track ID: ${message.trackId}`,
       `Artist ID: ${artistsText}`,
       `Genre ID: ${genresText}`,
       "",
-      "Prijavi se i poslušaj novu numeru.",
+      "Sign up and listen to the new track.",
     ].join("\n");
 
     const emails = new Set<string>();
